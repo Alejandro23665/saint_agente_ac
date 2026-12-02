@@ -68,6 +68,21 @@ async def main() -> None:
             if not db_exists:
                 await conn.execute(f"CREATE DATABASE evolution OWNER {evo_user}")
             await conn.execute("REVOKE ALL ON DATABASE evolution FROM PUBLIC")
+
+        raw_admins = os.environ.get("SUPERADMIN_EMAILS", "")
+        admin_emails = [e.strip().lower() for e in raw_admins.split(",") if e.strip()]
+        if admin_emails:
+            has_users = await conn.fetchval(
+                "SELECT 1 FROM information_schema.tables "
+                "WHERE table_schema = 'public' AND table_name = 'users'"
+            )
+            if has_users:
+                for email in admin_emails:
+                    await conn.execute(
+                        "UPDATE users SET is_platform_admin = true "
+                        "WHERE lower(email::text) = $1 AND NOT is_platform_admin",
+                        email,
+                    )
     finally:
         await conn.close()
 
