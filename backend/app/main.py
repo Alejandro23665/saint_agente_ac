@@ -3,11 +3,14 @@
 Para arrancarla en desarrollo:  uv run uvicorn app.main:app --reload
 """
 
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api import (
@@ -92,6 +95,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(knowledge.router)
     app.include_router(usage.router)
     app.include_router(events.router)
+
+    # En despliegues unificados (ej. Railway), sirve el panel React compilado desde el mismo origen.
+    static_root = Path(os.environ.get("STATIC_DIR", "/app/static")).resolve()
+    index_html = static_root / "index.html"
+    if index_html.is_file():
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def serve_spa(full_path: str) -> FileResponse:
+            candidate = (static_root / full_path).resolve()
+            if full_path and candidate.is_relative_to(static_root) and candidate.is_file():
+                return FileResponse(candidate)
+            return FileResponse(index_html)
+
     return app
 
 
