@@ -1,0 +1,49 @@
+# Caddyfile embebido para Railway (Railway termina HTTPS en el borde y pasa $PORT por HTTP).
+# Define API_UPSTREAM en Railway apuntando a la red privada del servicio API, ej.:
+#   API_UPSTREAM=http://api.railway.internal:8000
+
+:{$PORT:80} {
+    encode zstd gzip
+
+    request_body {
+        max_size 25MB
+    }
+
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    # Stream en tiempo real (SSE): sin buffering.
+    handle /events {
+        reverse_proxy {$API_UPSTREAM:http://api:8000} {
+            flush_interval -1
+        }
+    }
+
+    # Rutas de la API FastAPI.
+    @api_paths {
+        path /health /auth/* /tenant /tenant/* /numbers /numbers/* /instagram /instagram/* /conversations /conversations/* /agent /agent/* /hours /knowledge /knowledge/* /usage /usage/* /webhooks/* /registration /registration/*
+    }
+    handle @api_paths {
+        reverse_proxy {$API_UPSTREAM:http://api:8000}
+    }
+
+    # Rutas JSON de Superadmin (/admin/* sin Accept: text/html).
+    @admin_api {
+        path /admin/*
+        not header Accept *text/html*
+    }
+    handle @admin_api {
+        reverse_proxy {$API_UPSTREAM:http://api:8000}
+    }
+
+    # Panel React (SPA).
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}

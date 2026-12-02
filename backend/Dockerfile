@@ -30,5 +30,6 @@ ENV PATH="/app/.venv/bin:$PATH" \
 USER saint
 EXPOSE 8000
 
-# --proxy-headers y --forwarded-allow-ips permiten leer la IP real detrás de Caddy/Nginx.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]
+# --proxy-headers y --forwarded-allow-ips permiten leer la IP real detrás de Railway/Caddy.
+# Usa $PORT dinámico de Railway (por defecto 8000 en Docker Compose).
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips=*"]
