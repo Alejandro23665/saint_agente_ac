@@ -5,6 +5,9 @@ Así respondemos a Evolution en milisegundos y nunca perdemos un aviso aunque el
 del sistema esté lento o caído. El procesamiento llega en los bloques 3.5 y 3.6.
 """
 
+import hashlib
+import hmac
+import logging
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -17,6 +20,8 @@ from app.core.security import verify_secret
 from app.db.session import SessionFactory, tenant_session
 from app.models import ChannelInstance, WebhookEvent
 from app.models.enums import WebhookEventStatus
+
+logger = logging.getLogger(__name__)
 
 # Eventos que pedimos a Evolution (en el formato con que llegan en el campo "event").
 HANDLED_EVENTS = frozenset(
@@ -141,3 +146,99 @@ async def store_webhook_event(
         status=status,
         duplicate=event_id is None,
     )
+
+
+# --- Instagram (Meta) ---------------------------------------------------------------
+
+# Tipos de aviso de Instagram que sabemos procesar.
+META_HANDLED = frozenset({"meta:message", "meta:read"})
+
+
+def verify_meta_signature(body: bytes, header: str | None, app_secret: str) -> bool:
+    """Comprueba la firma X-Hub-Signature-256 de Meta (HMAC-SHA256 con el App Secret)."""
+    if not header or not app_secret or not header.startswith("sha256="):
+        return False
+    expected = hmac.new(app_secret.encode(), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(f"sha256={expected}", header)
+
+
+async def resolve_instagram(
+    ig_user_id: str, factory: async_sessionmaker[AsyncSession] = SessionFactory
+) -> tuple[uuid.UUID, uuid.UUID]:
+    """Busca la cuenta de Instagram por su id (el que Meta manda en el webhook)."""
+    async with factory() as session, session.begin():
+        row = (
+            await session.execute(
+                text("SELECT id, tenant_id FROM resolve_instagram_instance(:ig_user_id)"),
+                {"ig_user_id": ig_user_id},
+            )
+        ).first()
+    if row is None:
+        raise UnknownInstanceError(ig_user_id)
+    return row.id, row.tenant_id
+
+
+def meta_event_type(messaging: dict[str, Any]) -> tuple[str, str] | None:
+    """(tipo de aviso, id externo) de una entrada de `messaging`. None si no nos interesa."""
+    message = messaging.get("message")
+    if isinstance(message, dict) and message.get("mid"):
+        return "meta:message", str(message["mid"])
+    read = messaging.get("read")
+    if isinstance(read, dict):
+        sender = (messaging.get("sender") or {}).get("id")
+        return "meta:read", f"{sender}:{read.get('watermark')}"
+    return None
+
+
+async def store_meta_events(
+    payload: dict[str, Any], factory: async_sessionmaker[AsyncSession] = SessionFactory
+) -> list[StoredEvent]:
+    """Guarda los avisos de un webhook de Instagram (uno por cada mensaje o lectura)."""
+    stored: list[StoredEvent] = []
+    for entry in payload.get("entry") or []:
+        ig_user_id = str(entry.get("id") or "") if isinstance(entry, dict) else ""
+        if not ig_user_id:
+            continue
+        try:
+            instance_id, tenant_id = await resolve_instagram(ig_user_id, factory)
+        except UnknownInstanceError:
+            logger.warning("Webhook de Instagram de una cuenta desconocida: %s", ig_user_id)
+            continue
+        for messaging in entry.get("messaging") or []:
+            if not isinstance(messaging, dict):
+                continue
+            found = meta_event_type(messaging)
+            if found is None:
+                continue
+            event_type, external_id = found
+            async with tenant_session(tenant_id, factory=factory) as session:
+                event_id = await session.scalar(
+                    insert(WebhookEvent)
+                    .values(
+                        tenant_id=tenant_id,
+                        channel_instance_id=instance_id,
+                        event_type=event_type,
+                        external_id=external_id,
+                        payload=messaging,
+                        status=WebhookEventStatus.PENDING,
+                    )
+                    .on_conflict_do_nothing(
+                        index_elements=["channel_instance_id", "event_type", "external_id"]
+                    )
+                    .returning(WebhookEvent.id)
+                )
+                await session.execute(
+                    update(ChannelInstance)
+                    .where(ChannelInstance.id == instance_id)
+                    .values(last_event_at=func.now())
+                )
+            stored.append(
+                StoredEvent(
+                    event_id=event_id,
+                    tenant_id=tenant_id,
+                    event_type=event_type,
+                    status=WebhookEventStatus.PENDING,
+                    duplicate=event_id is None,
+                )
+            )
+    return stored

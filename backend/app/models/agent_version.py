@@ -24,6 +24,10 @@ class AgentVersion(UUIDPrimaryKey, CreatedAt, Base):
     agent_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"))
     version: Mapped[int]
     system_prompt: Mapped[str] = mapped_column(Text)
+    tone: Mapped[str] = mapped_column(Text, server_default="amigable")
+    use_emojis: Mapped[bool] = mapped_column(server_default="false")
+    rules: Mapped[str] = mapped_column(Text, server_default="")
+    handoff_rules: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
     model: Mapped[str] = mapped_column(Text)
     temperature: Mapped[Decimal] = mapped_column(Numeric(3, 2))
     tools: Mapped[list[Any]] = mapped_column(JSONB, server_default="[]")

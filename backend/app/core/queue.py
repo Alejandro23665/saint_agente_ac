@@ -5,12 +5,22 @@ import uuid
 from arq.connections import ArqRedis, RedisSettings
 from redis.asyncio import ConnectionPool
 
-# Cola de trabajo del worker: un trabajo por cada aviso de Evolution guardado en
-# webhook_events y por cada mensaje saliente que hay que enviar.
+from app.core.config import get_settings
+
+# Cola rápida (webhooks + envíos salientes) y cola pesada de IA (respuestas + embeddings).
 INGEST_QUEUE = "saint:ingest"
+AI_QUEUE = "saint:ai"
 PROCESS_WEBHOOK_EVENT = "process_webhook_event"
 SEND_OUTBOUND_MESSAGE = "send_outbound_message"
 REPLY_TO_CONVERSATION = "reply_to_conversation"
+EMBED_KNOWLEDGE_SOURCE = "embed_knowledge_source"
+
+
+def _ai_queue_name(pool: ArqRedis) -> str:
+    """Usa `saint:ai` cuando split_worker_queues=True; respeta colas aisladas de pruebas."""
+    if get_settings().split_worker_queues and pool.default_queue_name == INGEST_QUEUE:
+        return AI_QUEUE
+    return pool.default_queue_name
 
 
 def redis_settings(url: str) -> RedisSettings:
@@ -75,6 +85,20 @@ async def enqueue_reply(
         str(tenant_id),
         _job_id=reply_job_id(conversation_id),
         _defer_by=delay_seconds,
-        _queue_name=pool.default_queue_name,
+        _queue_name=_ai_queue_name(pool),
     )
     return job is not None
+
+
+async def enqueue_knowledge(pool: ArqRedis, source_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
+    """Encola el cálculo de embeddings de un documento del conocimiento (bloque 5.7).
+
+    Sin id de trabajo fijo: un reintento debe poder encolarse aunque ARQ aún recuerde el
+    trabajo anterior. Si por error corren dos a la vez, el segundo ve el documento ya
+    listo y no hace nada."""
+    await pool.enqueue_job(
+        EMBED_KNOWLEDGE_SOURCE,
+        str(source_id),
+        str(tenant_id),
+        _queue_name=_ai_queue_name(pool),
+    )

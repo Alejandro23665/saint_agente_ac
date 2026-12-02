@@ -1,0 +1,118 @@
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+
+import { useAuth } from "./auth/session";
+import { inSetup } from "./auth/setupProgress";
+import { Logo } from "./components/Logo";
+import { AppLayout } from "./layout/AppLayout";
+import { AcceptInvitation } from "./pages/AcceptInvitation";
+import { AccountBusiness, AccountFrame, AccountHours, AccountHub, AccountInstagram, AccountPhones } from "./pages/AccountHub";
+import { AdminFrame, AdminTenants, AdminUsers } from "./pages/AdminConsole";
+import { AgentPage } from "./pages/Agent";
+import { AgentCatalog, AgentFrame, AgentHub } from "./pages/AgentHub";
+import { ChooseBusiness } from "./pages/ChooseBusiness";
+import { History } from "./pages/History";
+import { Home } from "./pages/Home";
+import { Inbox } from "./pages/Inbox";
+import { Knowledge } from "./pages/Knowledge";
+import { Login } from "./pages/Login";
+import { Numbers } from "./pages/Numbers";
+import { Register } from "./pages/Register";
+import { RegistrationLinks } from "./pages/RegistrationLinks";
+import { Settings } from "./pages/Settings";
+import { Setup } from "./pages/Setup";
+import { Team } from "./pages/Team";
+import { Usage } from "./pages/Usage";
+
+function Splash() {
+  return (
+    <div className="splash" role="status" aria-label="Cargando el panel">
+      <Logo width={150} />
+    </div>
+  );
+}
+
+export function App() {
+  const { status, session } = useAuth();
+  const location = useLocation();
+
+  if (status === "loading") return <Splash />;
+
+  // El enlace de invitación se abre con o sin sesión (y no debe perder el #token).
+  if (location.pathname === "/invitacion") return <AcceptInvitation />;
+
+  // El enlace de registro también (el token va después del # y se quita al abrir).
+  if (location.pathname === "/registro") return <Register />;
+
+  if (status === "anonymous") {
+    return location.pathname === "/iniciar-sesion" ? (
+      <Login />
+    ) : (
+      <Navigate to="/iniciar-sesion" replace state={{ from: location.pathname }} />
+    );
+  }
+
+  if (!session || !session.active_tenant) {
+    // Personal de Saint sin negocio propio: puede entrar directo al Panel Superadmin.
+    if (session?.user.is_platform_admin && session.tenants.length === 0) {
+      return (
+        <Routes>
+          <Route path="/admin" element={<AdminFrame standalone />}>
+            <Route index element={<AdminTenants />} />
+            <Route path="usuarios" element={<AdminUsers />} />
+            <Route path="enlaces" element={<RegistrationLinks />} />
+          </Route>
+          <Route path="/configurar" element={<Setup />} />
+          <Route path="*" element={<Navigate to="/admin" replace />} />
+        </Routes>
+      );
+    }
+    // Sin negocios todavía: crear el primero con el asistente. Con negocios: elegir cuál.
+    if (!session || session.tenants.length === 0) {
+      return location.pathname === "/configurar" ? <Setup /> : <Navigate to="/configurar" replace />;
+    }
+    return location.pathname === "/elegir-negocio" ? <ChooseBusiness /> : <Navigate to="/elegir-negocio" replace />;
+  }
+
+  // A mitad del asistente (ya con negocio creado): seguir ahí hasta terminar.
+  if (session.active_tenant && inSetup(session.user.id)) return <Setup />;
+
+  const back = (location.state as { from?: string } | null)?.from;
+  return (
+    <Routes>
+      <Route path="/iniciar-sesion" element={<Navigate to={back && back !== "/iniciar-sesion" ? back : "/"} replace />} />
+      <Route path="/elegir-negocio" element={session.tenants.length > 1 ? <ChooseBusiness /> : <Navigate to="/" replace />} />
+      <Route element={<AppLayout />}>
+        <Route index element={<Home />} />
+        <Route path="cuenta" element={<AccountFrame />}>
+          <Route index element={<AccountHub />} />
+          <Route path="negocio" element={<AccountBusiness />} />
+          <Route path="horario" element={<AccountHours />} />
+          <Route path="telefono" element={<AccountPhones />} />
+          <Route path="instagram" element={<AccountInstagram />} />
+        </Route>
+        <Route path="numeros" element={<Numbers />} />
+        <Route path="bandeja/:id?" element={<Inbox />} />
+        <Route path="historial/:id?" element={<History />} />
+        <Route path="agente" element={<AgentFrame />}>
+          <Route index element={<AgentHub />} />
+          <Route path="personalidad" element={<AgentPage />} />
+          <Route path="contenido" element={<Knowledge />} />
+          <Route path="catalogo" element={<AgentCatalog />} />
+        </Route>
+        <Route path="conocimiento" element={<Navigate to="/agente/contenido" replace />} />
+        <Route path="equipo" element={<Team />} />
+        <Route path="ajustes" element={<Settings />} />
+        <Route path="consumo" element={<Usage />} />
+        <Route
+          path="admin"
+          element={session.user.is_platform_admin ? <AdminFrame /> : <Navigate to="/" replace />}
+        >
+          <Route index element={<AdminTenants />} />
+          <Route path="usuarios" element={<AdminUsers />} />
+          <Route path="enlaces" element={<RegistrationLinks />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}

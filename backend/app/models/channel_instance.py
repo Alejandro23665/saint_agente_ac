@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, Index, LargeBinary, Text
+from sqlalchemy import CheckConstraint, DateTime, Index, LargeBinary, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -18,6 +18,22 @@ class ChannelInstance(UUIDPrimaryKey, TenantOwned, Timestamps, SoftDelete, Base)
     __table_args__ = (
         CheckConstraint("debounce_seconds BETWEEN 0 AND 60", name="debounce_range"),
         Index("ix_channel_instances_tenant_id_status", "tenant_id", "status"),
+        # Instagram: encontrar la cuenta por su id de Instagram en cada webhook.
+        Index(
+            "ix_channel_instances_ig_user_id",
+            text("(settings->>'ig_user_id')"),
+            postgresql_where=text("settings->>'ig_user_id' IS NOT NULL"),
+        ),
+        # Un mismo ig_user_id no puede estar activo en dos negocios a la vez.
+        Index(
+            "uq_channel_instances_active_ig_user_id",
+            text("(settings->>'ig_user_id')"),
+            unique=True,
+            postgresql_where=text(
+                "channel = 'instagram' AND deleted_at IS NULL "
+                "AND settings->>'ig_user_id' IS NOT NULL"
+            ),
+        ),
     )
 
     # Va en la URL del webhook (/webhooks/evolution/{public_id}); no revela el id interno.

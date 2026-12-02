@@ -7,8 +7,10 @@ una respuesta para dentro de 15 s; si antes llega otro, la espera vuelve a empez
 Pasados 15 s sin mensajes nuevos, el bot lee todos los pendientes juntos y contesta una
 sola vez.
 
-En el bloque 4.2 la respuesta es un eco (sin IA), para probar la maquinaria. En el 4.3
-la escribirá el modelo de IA.
+La respuesta la escribe el modelo de IA (bloque 4.3) con el agente del negocio
+(services/agents). Si mientras la IA escribe el cliente manda otro mensaje, esa
+respuesta se descarta (llm_runs.status = discarded) y se vuelve a esperar, para
+contestar todo junto. Sin clave de Anthropic el bot responde con un eco (bloque 4.2).
 
 Los mensajes pendientes son los entrantes del cliente con processed_at vacío. Al
 contestar se marcan como atendidos.
@@ -17,7 +19,7 @@ contestar se marcan como atendidos.
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
 from sqlalchemy import func, select, text, update
@@ -25,14 +27,20 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
 from app.db.session import SessionFactory, tenant_session
-from app.models import Contact, Conversation, Message
+from app.integrations.embeddings import Embedder
+from app.integrations.llm import LLMClient, LLMError, LLMReply
+from app.models import Contact, Conversation, HandoffEvent, LLMRun, Message, Tenant
 from app.models.enums import (
+    Channel,
     ContentType,
     ConversationMode,
     ConversationStatus,
+    HandoffReason,
+    LLMRunStatus,
     MessageDirection,
     SenderType,
 )
+from app.services import agents, hours, knowledge, subscription, usage
 from app.services.outbound import queue_text
 
 logger = logging.getLogger(__name__)
@@ -43,6 +51,9 @@ DEBOUNCE_SECONDS = 15
 MAX_WAIT_SECONDS = 120
 # Mensajes más viejos que esto no se contestan (por ejemplo, tras días apagado).
 MAX_AGE = timedelta(hours=1)
+# Si la IA falla un momento (Anthropic saturado, sin internet), se reintenta en 30 s.
+ERROR_RETRY_SECONDS = 30
+MAX_ERROR_LENGTH = 500
 
 # Cómo se muestra en el eco lo que no es texto.
 PLACEHOLDERS: dict[ContentType, str] = {
@@ -58,9 +69,13 @@ PLACEHOLDERS: dict[ContentType, str] = {
 class ReplyOutcome(StrEnum):
     REPLIED = "replied"  # se encoló una respuesta
     WAIT = "wait"  # el cliente sigue escribiendo: volver a mirar en wait_seconds
+    ERROR = "error"  # la IA falló un momento: volver a intentar en wait_seconds
+    FAILED = "failed"  # la IA no puede contestar (por ejemplo, clave inválida)
     NOTHING = "nothing"  # no había mensajes pendientes
     SKIPPED = "skipped"  # otro worker está contestando esta conversación
     NOT_BOT = "not_bot"  # la conversación la atiende una persona, o no se contesta
+    AFTER_HOURS = "after_hours"  # el negocio está cerrado: se avisó y queda por atender
+    HANDOFF = "handoff"  # la IA pidió pasar la conversación a una persona
 
 
 @dataclass(frozen=True)
@@ -68,6 +83,7 @@ class ReplyResult:
     outcome: ReplyOutcome
     message_id: uuid.UUID | None = None  # la respuesta encolada (enviarla tras el commit)
     wait_seconds: float = 0
+    error: str | None = None
 
 
 def echo_text(messages: list[Message]) -> str:
@@ -88,88 +104,330 @@ def allowed_phones() -> set[str]:
     return {"+" + "".join(ch for ch in p if ch.isdigit()) for p in raw.split(",") if p.strip()}
 
 
+def allowed_instagram() -> set[str]:
+    """Clientes de Instagram a los que el bot puede contestar. Vacío = a todos.
+
+    Se comparan con el @usuario (sin @) o con el id de cliente que manda Instagram.
+    """
+    raw = get_settings().bot_test_instagram
+    return {p.strip().lstrip("@").lower() for p in raw.split(",") if p.strip()}
+
+
 async def answer_conversation(
     conversation_id: uuid.UUID,
     tenant_id: uuid.UUID,
     *,
+    llm: LLMClient | None = None,
+    embedder: Embedder | None = None,
     debounce_seconds: float = DEBOUNCE_SECONDS,
     max_wait_seconds: float = MAX_WAIT_SECONDS,
     factory: async_sessionmaker[AsyncSession] = SessionFactory,
 ) -> ReplyResult:
-    """Si el cliente ya terminó de escribir, encola una respuesta. Lo llama el worker."""
+    """Si el cliente ya terminó de escribir, encola una respuesta. Lo llama el worker.
+
+    Con llm la respuesta la escribe la IA; sin llm (no hay clave) es un eco. Con embedder
+    el bot busca en el conocimiento del negocio y se lo pasa a la IA (RAG, bloque 4.5).
+    """
+    # 1) ¿Hay que contestar ya? Se mira con la conversación bloqueada, y se confirma
+    #    ANTES de llamar a la IA: no se tiene una transacción abierta mientras responde.
     async with tenant_session(tenant_id, factory=factory) as session:
-        # La conversación bloqueada: dos workers nunca contestan a la vez el mismo chat.
-        row = (
-            await session.execute(
-                select(Conversation, Contact)
-                .join(Contact, Contact.id == Conversation.contact_id)
-                .where(Conversation.id == conversation_id)
-                .with_for_update(of=Conversation, skip_locked=True)
-            )
-        ).first()
-        if row is None:
-            return ReplyResult(ReplyOutcome.SKIPPED)
-        conversation, contact = row
-
-        pending = list(
-            await session.scalars(
-                select(Message)
-                .where(
-                    Message.conversation_id == conversation_id,
-                    Message.direction == MessageDirection.INBOUND,
-                    Message.processed_at.is_(None),
+        check = await _ready_to_answer(session, conversation_id, debounce_seconds, max_wait_seconds)
+        if isinstance(check, ReplyResult):
+            return check
+        pending_ids, fresh = check
+        conversation = await session.get(Conversation, conversation_id)
+        tenant = await session.get(Tenant, tenant_id)
+        # Horario (bloque 4.6): fuera de horario el bot no contesta con la IA; avisa al
+        # cliente con el mensaje configurado y deja la conversación marcada para una persona.
+        if not hours.is_open(tenant.business_hours, tenant.timezone, datetime.now(UTC)):
+            conversation.needs_followup = True
+            message = (tenant.business_hours or {}).get("after_hours_message")
+            reply_id = None
+            if message:
+                reply_id = await queue_text(
+                    session, conversation_id, message, sender_type=SenderType.BOT
                 )
-                .order_by(Message.created_at, Message.id)
+            await _mark_processed(session, pending_ids)
+            logger.info("Conversación %s: fuera de horario", conversation_id)
+            return ReplyResult(ReplyOutcome.AFTER_HOURS, reply_id)
+        if llm is None:
+            reply_id = await queue_text(
+                session, conversation_id, echo_text(fresh), sender_type=SenderType.BOT
+            )
+            await _mark_processed(session, pending_ids)
+            return ReplyResult(ReplyOutcome.REPLIED, reply_id)
+        agent = await agents.get_agent(session, conversation)
+        agent_id, agent_version = agent.id, agent.current_version
+        model, agent_prompt = agent.model, agent.system_prompt
+        agent_name, agent_tone = agent.name, agent.tone
+        agent_emojis, agent_rules = agent.use_emojis, agent.rules
+        agent_handoff = agents.handoff_instructions_of(agent.handoff_rules)
+        business_context = agents.render_business_context(tenant)
+        tools = agents.build_tools(agent)
+        history = await agents.build_history(session, conversation_id)
+        # Lo que salga del negocio después de este momento hace inútil la respuesta.
+        snapshot_at = await session.scalar(select(func.clock_timestamp()))
+        if not history or history[-1]["role"] != "user":
+            # Alguien del negocio ya contestó después de estos mensajes.
+            await _mark_processed(session, pending_ids)
+            return ReplyResult(ReplyOutcome.NOTHING)
+    # La pregunta para buscar en el conocimiento: lo que acaba de escribir el cliente.
+    question = "\n".join(agents.message_content(message) for message in fresh)
+
+    # 2) Se busca el conocimiento del negocio (RAG) y la IA escribe la respuesta.
+    try:
+        chunks = await knowledge.retrieve(tenant_id, question, embedder=embedder, factory=factory)
+    except Exception:  # noqa: BLE001 — un fallo en RAG jamás debe dejar al cliente sin respuesta
+        logger.warning("Conversación %s: error buscando conocimiento (RAG)", conversation_id)
+        chunks = []
+    system = agents.build_system(
+        agent_prompt,
+        chunks,
+        name=agent_name,
+        tone=agent_tone,
+        use_emojis=agent_emojis,
+        rules=agent_rules,
+        handoff_instructions=agent_handoff,
+        business_context=business_context,
+    )
+    reply: LLMReply | None = None
+    try:
+        reply = await llm.reply(model=model, system=system, messages=history, tools=tools)
+        failure = None
+        # Un tool_use puede venir sin texto (el modelo solo llamó a la herramienta).
+        if not reply.text and reply.tool_name is None:
+            failure = LLMError(f"Respuesta vacía (stop_reason={reply.stop_reason})", permanent=True)
+    except LLMError as exc:
+        failure = exc
+
+    # 3) Guardar. Si mientras tanto el cliente escribió otra cosa, esta respuesta ya no
+    #    sirve: se descarta y se vuelve a esperar los 15 s para contestar todo junto.
+    async with tenant_session(tenant_id, factory=factory) as session:
+        conversation, contact, tenant = (
+            await session.execute(
+                select(Conversation, Contact, Tenant)
+                .join(Contact, Contact.id == Conversation.contact_id)
+                .join(Tenant, Tenant.id == Conversation.tenant_id)
+                .where(Conversation.id == conversation_id)
+                .with_for_update(of=Conversation)
+            )
+        ).one()
+        # ¿Alguien del negocio contestó mientras la IA escribía (desde su teléfono)?
+        answered = await session.scalar(
+            select(func.count())
+            .select_from(Message)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.direction == MessageDirection.OUTBOUND,
+                Message.created_at > snapshot_at,
             )
         )
-        if not pending:
-            return ReplyResult(ReplyOutcome.NOTHING)
-
-        if not _bot_answers(conversation, contact):
-            # Lo atiende una persona (o es un grupo, o no está en la lista de prueba):
-            # se dan por vistos para que el bot no los conteste después.
-            await _mark_processed(session, pending)
-            return ReplyResult(ReplyOutcome.NOT_BOT)
-
-        now = await session.scalar(select(func.clock_timestamp()))
-        fresh = [m for m in pending if now - m.created_at <= MAX_AGE]
-        if not fresh:
-            await _mark_processed(session, pending)
-            return ReplyResult(ReplyOutcome.NOTHING)
-
-        since_last = (now - fresh[-1].created_at).total_seconds()
-        since_first = (now - fresh[0].created_at).total_seconds()
-        if since_last < debounce_seconds and since_first < max_wait_seconds:
-            wait = min(debounce_seconds - since_last, max_wait_seconds - since_first)
-            return ReplyResult(ReplyOutcome.WAIT, wait_seconds=max(wait, 0.5))
-
-        reply_id = await queue_text(
-            session, conversation_id, echo_text(fresh), sender_type=SenderType.BOT
+        newer = await session.scalar(
+            select(func.count())
+            .select_from(Message)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.direction == MessageDirection.INBOUND,
+                Message.processed_at.is_(None),
+                Message.id.not_in(pending_ids),
+            )
         )
-        await _mark_processed(session, pending)
+        run = LLMRun(
+            tenant_id=tenant_id,
+            conversation_id=conversation_id,
+            agent_id=agent_id,
+            agent_version=agent_version,
+            model=reply.model if reply else model,
+            input_tokens=reply.input_tokens if reply else 0,
+            output_tokens=reply.output_tokens if reply else 0,
+            cached_tokens=reply.cached_tokens if reply else 0,
+            latency_ms=reply.latency_ms if reply else None,
+            status=LLMRunStatus.OK,
+        )
+        session.add(run)
+        # Los tokens se pagan aunque la respuesta se descarte: se cuentan todos.
+        await usage.record(
+            session,
+            tenant_id,
+            llm_input_tokens=run.input_tokens,
+            llm_output_tokens=run.output_tokens,
+        )
+
+        if (
+            not _bot_answers(tenant, conversation, contact)
+            or not await subscription.can_bot_answer(session, tenant)
+            or answered
+        ):
+            # La conversación pasó a una persona, ya le contestaron, o mientras la IA
+            # escribía bloquearon al contacto, venció la suscripción o desactivaron el negocio.
+            run.status = LLMRunStatus.DISCARDED
+            await _mark_processed(session, pending_ids)
+            return ReplyResult(ReplyOutcome.NOT_BOT if not answered else ReplyOutcome.NOTHING)
+
+        if newer:
+            run.status = LLMRunStatus.DISCARDED
+            logger.info("Conversación %s: respuesta descartada, llegaron mensajes", conversation_id)
+            return ReplyResult(ReplyOutcome.WAIT, wait_seconds=debounce_seconds)
+
+        if reply is not None and reply.tool_name == agents.HANDOFF_TOOL_NAME:
+            # La IA pidió pasar la conversación a una persona (bloque 4.6): el bot se
+            # aparta, guarda el motivo en handoff_events.note y avisa al cliente.
+            raw_reason = (reply.tool_input or {}).get("motivo")
+            note = str(raw_reason).strip()[:300] if raw_reason else None
+            _handoff(session, conversation, HandoffReason.AGENT_TOOL, note=note)
+            await session.flush()
+            reply_id = await queue_text(
+                session,
+                conversation_id,
+                reply.text or agents.HANDOFF_MESSAGE,
+                sender_type=SenderType.BOT,
+            )
+            await session.execute(
+                update(Message).where(Message.id == reply_id).values(llm_run_id=run.id)
+            )
+            await _mark_processed(session, pending_ids)
+            logger.info("Conversación %s: la IA pasó a una persona", conversation_id)
+            return ReplyResult(ReplyOutcome.HANDOFF, reply_id)
+
+        if failure is not None:
+            run.status = LLMRunStatus.ERROR
+            run.error = str(failure)[:MAX_ERROR_LENGTH]
+            logger.error("Conversación %s: la IA falló: %s", conversation_id, failure)
+            if failure.permanent:
+                # Reintentar no lo arregla (clave mal puesta, etc.): no se contesta.
+                await _mark_processed(session, pending_ids)
+                return ReplyResult(ReplyOutcome.FAILED, error=str(failure))
+            return ReplyResult(
+                ReplyOutcome.ERROR, error=str(failure), wait_seconds=ERROR_RETRY_SECONDS
+            )
+
+        await session.flush()
+        reply_id = await queue_text(
+            session, conversation_id, reply.text, sender_type=SenderType.BOT
+        )
+        await session.execute(
+            update(Message).where(Message.id == reply_id).values(llm_run_id=run.id)
+        )
+        await _mark_processed(session, pending_ids)
         logger.info(
-            "Conversación %s: %s mensajes contestados con %s", conversation_id, len(fresh), reply_id
+            "Conversación %s: %s mensajes contestados por la IA (%s tokens, %s fragmentos)",
+            conversation_id,
+            len(pending_ids),
+            reply.input_tokens + reply.output_tokens,
+            len(chunks),
         )
         return ReplyResult(ReplyOutcome.REPLIED, reply_id)
 
 
-def _bot_answers(conversation: Conversation, contact: Contact) -> bool:
+async def _ready_to_answer(
+    session: AsyncSession,
+    conversation_id: uuid.UUID,
+    debounce_seconds: float,
+    max_wait_seconds: float,
+) -> ReplyResult | tuple[list[uuid.UUID], list[Message]]:
+    """Devuelve (ids pendientes, mensajes a contestar) o el motivo para no contestar ya."""
+    # La conversación bloqueada: dos workers nunca contestan a la vez el mismo chat.
+    row = (
+        await session.execute(
+            select(Conversation, Contact, Tenant)
+            .join(Contact, Contact.id == Conversation.contact_id)
+            .join(Tenant, Tenant.id == Conversation.tenant_id)
+            .where(Conversation.id == conversation_id)
+            .with_for_update(of=Conversation, skip_locked=True)
+        )
+    ).first()
+    if row is None:
+        return ReplyResult(ReplyOutcome.SKIPPED)
+    conversation, contact, tenant = row
+
+    pending = list(
+        await session.scalars(
+            select(Message)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.direction == MessageDirection.INBOUND,
+                Message.processed_at.is_(None),
+            )
+            .order_by(Message.created_at, Message.id)
+        )
+    )
+    if not pending:
+        return ReplyResult(ReplyOutcome.NOTHING)
+    pending_ids = [m.id for m in pending]
+
+    if not _bot_answers(tenant, conversation, contact) or not await subscription.can_bot_answer(
+        session, tenant
+    ):
+        # Lo atiende una persona (o es un grupo, el contacto está bloqueado, venció la demo/pago,
+        # el negocio está desactivado o el teléfono no está en la lista de prueba):
+        # se dan por vistos para que el bot no los conteste después.
+        await _mark_processed(session, pending_ids)
+        return ReplyResult(ReplyOutcome.NOT_BOT)
+
+    now = await session.scalar(select(func.clock_timestamp()))
+    fresh = [m for m in pending if now - m.created_at <= MAX_AGE]
+    if not fresh:
+        await _mark_processed(session, pending_ids)
+        return ReplyResult(ReplyOutcome.NOTHING)
+
+    since_last = (now - fresh[-1].created_at).total_seconds()
+    since_first = (now - fresh[0].created_at).total_seconds()
+    if since_last < debounce_seconds and since_first < max_wait_seconds:
+        wait = min(debounce_seconds - since_last, max_wait_seconds - since_first)
+        return ReplyResult(ReplyOutcome.WAIT, wait_seconds=max(wait, 0.5))
+    return pending_ids, fresh
+
+
+def _bot_answers(tenant: Tenant, conversation: Conversation, contact: Contact) -> bool:
+    if not tenant.is_active or tenant.deleted_at is not None:
+        return False  # negocio desactivado: lo que ya estaba en cola no se contesta
+    if contact.blocked:
+        return False  # el negocio bloqueó a este contacto
     if conversation.status != ConversationStatus.OPEN:
         return False
     if conversation.mode != ConversationMode.BOT:
         return False
     if contact.is_group:
         return False  # en grupos el bot no contesta (por ahora)
+    if contact.channel == Channel.INSTAGRAM:
+        # Instagram no tiene teléfono: se filtra por @usuario o id de cliente.
+        allowed = allowed_instagram()
+        if not allowed:
+            return True
+        handle = (contact.display_name or "").lstrip("@").lower()
+        return contact.external_id in allowed or handle in allowed
     phones = allowed_phones()
     return not phones or contact.phone_e164 in phones
 
 
-async def _mark_processed(session: AsyncSession, messages: list[Message]) -> None:
+async def _mark_processed(session: AsyncSession, message_ids: list[uuid.UUID]) -> None:
     await session.execute(
-        update(Message)
-        .where(Message.id.in_([m.id for m in messages]))
-        .values(processed_at=func.now())
+        update(Message).where(Message.id.in_(message_ids)).values(processed_at=func.now())
     )
+
+
+def _handoff(
+    session: AsyncSession,
+    conversation: Conversation,
+    reason: HandoffReason,
+    *,
+    note: str | None = None,
+) -> None:
+    """Pasa la conversación a modo humano y deja constancia del cambio (bloque 4.6)."""
+    conversation.needs_followup = True
+    if conversation.mode is ConversationMode.HUMAN:
+        return  # ya la atiende una persona: no hace falta otro evento
+    session.add(
+        HandoffEvent(
+            tenant_id=conversation.tenant_id,
+            conversation_id=conversation.id,
+            from_mode=conversation.mode,
+            to_mode=ConversationMode.HUMAN,
+            reason=reason,
+            note=note,
+        )
+    )
+    conversation.mode = ConversationMode.HUMAN
 
 
 async def find_conversations_awaiting_reply(

@@ -17,20 +17,23 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import and_, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import ChannelInstance, Contact, Conversation, Message, WebhookEvent
+from app.models import ChannelInstance, Contact, Conversation, HandoffEvent, Message, WebhookEvent
 from app.models.enums import (
     Channel,
     ContentType,
+    ConversationMode,
     ConversationStatus,
+    HandoffReason,
     MessageDirection,
     MessageStatus,
     SenderType,
     TranscriptionStatus,
 )
+from app.services import usage
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +49,13 @@ CONTENT_TYPES: dict[str, ContentType] = {
     "locationMessage": ContentType.LOCATION,
     "liveLocationMessage": ContentType.LOCATION,
 }
+
+# Error de un saliente que se quedó en 'sending' sin confirmación (outbound.fail_stuck_
+# sending). Si luego llega su aviso send.message, igual se marca como enviado.
+STUCK_ERROR = (
+    "Evolution no confirmó el envío en 10 minutos. Puede que haya salido: revísalo en "
+    "WhatsApp antes de volver a mandarlo."
+)
 
 # Estados de WhatsApp (messages.update) -> nuestro estado. Orden: solo se avanza.
 STATUS_MAP: dict[str, MessageStatus] = {
@@ -163,7 +173,10 @@ def parse_message(data: Any) -> ParsedMessage | None:
 
 
 async def upsert_contact(
-    session: AsyncSession, tenant_id: uuid.UUID, parsed: ParsedMessage
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    parsed: ParsedMessage,
+    channel: Channel = Channel.WHATSAPP,
 ) -> uuid.UUID:
     """Crea el contacto si no existe; si existe, actualiza su nombre y última visita.
 
@@ -175,8 +188,9 @@ async def upsert_contact(
     name = None if parsed.from_me or parsed.is_group else parsed.push_name
     stmt = insert(Contact).values(
         tenant_id=tenant_id,
-        channel=Channel.WHATSAPP,
+        channel=channel,
         external_id=parsed.remote_jid,
+        # En Instagram no hay teléfono: phone_from_jid devuelve None.
         phone_e164=phone_from_jid(parsed.remote_jid),
         display_name=name,
         is_group=parsed.is_group,
@@ -194,6 +208,31 @@ async def upsert_contact(
     return await session.scalar(stmt)
 
 
+async def _open_conversation(
+    session: AsyncSession, tenant_id: uuid.UUID, instance_id: uuid.UUID, contact_id: uuid.UUID
+) -> tuple[uuid.UUID, bool]:
+    """(id de la conversación abierta, si se acaba de crear). Ver open_conversation."""
+    created = await session.scalar(
+        insert(Conversation)
+        .values(tenant_id=tenant_id, channel_instance_id=instance_id, contact_id=contact_id)
+        .on_conflict_do_nothing(
+            index_elements=["channel_instance_id", "contact_id"],
+            index_where=text("status = 'open'"),
+        )
+        .returning(Conversation.id)
+    )
+    if created is not None:
+        return created, True
+    existing = await session.scalar(
+        select(Conversation.id).where(
+            Conversation.channel_instance_id == instance_id,
+            Conversation.contact_id == contact_id,
+            Conversation.status == ConversationStatus.OPEN,
+        )
+    )
+    return existing, False
+
+
 async def open_conversation(
     session: AsyncSession, tenant_id: uuid.UUID, instance_id: uuid.UUID, contact_id: uuid.UUID
 ) -> uuid.UUID:
@@ -202,33 +241,29 @@ async def open_conversation(
     El índice único parcial (solo status='open') garantiza una sola abierta. Si otro
     worker la crea justo antes, ON CONFLICT DO NOTHING no falla y la leemos después.
     """
-    await session.execute(
-        insert(Conversation)
-        .values(tenant_id=tenant_id, channel_instance_id=instance_id, contact_id=contact_id)
-        .on_conflict_do_nothing(
-            index_elements=["channel_instance_id", "contact_id"],
-            index_where=text("status = 'open'"),
-        )
-    )
-    return await session.scalar(
-        select(Conversation.id).where(
-            Conversation.channel_instance_id == instance_id,
-            Conversation.contact_id == contact_id,
-            Conversation.status == ConversationStatus.OPEN,
-        )
-    )
+    return (await _open_conversation(session, tenant_id, instance_id, contact_id))[0]
 
 
 async def store_message(
     session: AsyncSession, event: WebhookEvent, *, sent_by_api: bool = False
 ) -> uuid.UUID | None:
-    """Guarda el mensaje del aviso. Devuelve su id, o None si no había que guardar nada
-    (tipo no soportado, grupo con grupos apagados, o mensaje ya guardado)."""
+    """Guarda el mensaje del aviso de Evolution. Ver store_parsed."""
     parsed = parse_message(event.payload.get("data"))
     if parsed is None:
         logger.info("Aviso %s: mensaje de un tipo que no guardamos", event.id)
         return None
+    return await store_parsed(session, event, parsed, sent_by_api=sent_by_api)
 
+
+async def store_parsed(
+    session: AsyncSession,
+    event: WebhookEvent,
+    parsed: ParsedMessage,
+    *,
+    sent_by_api: bool = False,
+) -> uuid.UUID | None:
+    """Guarda un mensaje ya interpretado (WhatsApp o Instagram). Devuelve su id, o None
+    si no había que guardar nada (grupo con grupos apagados, o mensaje ya guardado)."""
     instance = await session.get(ChannelInstance, event.channel_instance_id)
     if parsed.is_group and not instance.groups_enabled:
         logger.info("Aviso %s: mensaje de grupo y el número tiene grupos apagados", event.id)
@@ -238,8 +273,8 @@ async def store_message(
     if outbound and await _confirm_our_send(session, event, parsed):
         return None  # era un mensaje de Saint: ya tiene su fila
 
-    contact_id = await upsert_contact(session, event.tenant_id, parsed)
-    conversation_id = await open_conversation(
+    contact_id = await upsert_contact(session, event.tenant_id, parsed, instance.channel)
+    conversation_id, new_conversation = await _open_conversation(
         session, event.tenant_id, event.channel_instance_id, contact_id
     )
 
@@ -283,6 +318,15 @@ async def store_message(
         return None
 
     moment = parsed.timestamp or datetime.now(UTC)
+    # Consumo: lo que el negocio ve en la pantalla Consumo (día en su zona horaria).
+    await usage.record(
+        session,
+        event.tenant_id,
+        at=moment,
+        conversations=int(new_conversation),
+        inbound_messages=0 if outbound else 1,
+        outbound_messages=1 if outbound else 0,
+    )
     values: dict[str, Any] = {
         "last_message_at": func.greatest(Conversation.last_message_at, moment)
     }
@@ -293,7 +337,31 @@ async def store_message(
     await session.execute(
         update(Conversation).where(Conversation.id == conversation_id).values(**values)
     )
+    if sender is SenderType.HUMAN_PHONE:
+        # El dueño respondió desde su teléfono: la conversación pasa a modo humano para
+        # que el bot no conteste encima (bloque 4.6).
+        await _handoff_from_phone(session, conversation_id)
     return message_id
+
+
+async def _handoff_from_phone(session: AsyncSession, conversation_id: uuid.UUID) -> None:
+    """Pasa a modo humano la conversación en la que el dueño escribió desde su teléfono."""
+    conversation = await session.scalar(
+        select(Conversation).where(Conversation.id == conversation_id).with_for_update()
+    )
+    if conversation is None or conversation.mode is not ConversationMode.BOT:
+        return  # ya la atiende una persona
+    session.add(
+        HandoffEvent(
+            tenant_id=conversation.tenant_id,
+            conversation_id=conversation.id,
+            from_mode=conversation.mode,
+            to_mode=ConversationMode.HUMAN,
+            reason=HandoffReason.PHONE,
+        )
+    )
+    conversation.mode = ConversationMode.HUMAN
+    conversation.needs_followup = True
 
 
 async def handle_message_upsert(session: AsyncSession, event: WebhookEvent) -> uuid.UUID | None:
@@ -339,7 +407,11 @@ async def _confirm_our_send(
         .where(
             Message.channel_instance_id == event.channel_instance_id,
             Message.direction == MessageDirection.OUTBOUND,
-            Message.status == MessageStatus.SENDING,
+            # También uno que el barrido dio por fallido sin confirmación (outbound).
+            or_(
+                Message.status == MessageStatus.SENDING,
+                and_(Message.status == MessageStatus.FAILED, Message.error == STUCK_ERROR),
+            ),
             Message.external_id.is_(None),
             Message.content_type == parsed.content_type,
             Message.text == parsed.text,
@@ -353,7 +425,10 @@ async def _confirm_our_send(
         return False
     ours.external_id = parsed.external_id
     ours.status = MessageStatus.SENT
+    ours.error = None
     moment = parsed.timestamp or datetime.now(UTC)
+    # Es el momento en que sabemos que salió (el worker no pudo confirmarlo).
+    await usage.record(session, event.tenant_id, at=moment, outbound_messages=1)
     await session.execute(
         update(Conversation)
         .where(Conversation.id == ours.conversation_id)

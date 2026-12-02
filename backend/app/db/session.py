@@ -16,8 +16,14 @@ from app.core.config import get_settings
 
 
 def build_engine(url: str) -> AsyncEngine:
-    # pool_pre_ping descarta conexiones muertas antes de usarlas.
-    return create_async_engine(url, pool_pre_ping=True)
+    # pool_pre_ping descarta conexiones muertas; pool explícito para evitar agotamiento bajo carga.
+    return create_async_engine(
+        url,
+        pool_pre_ping=True,
+        pool_size=20,
+        max_overflow=20,
+        pool_timeout=10,
+    )
 
 
 engine = build_engine(get_settings().database_url)

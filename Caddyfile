@@ -1,0 +1,50 @@
+# Proxy inverso de producción (mismo origen para panel React + API FastAPI + SSE).
+# Define DOMAIN en el entorno (ej. app.tudominio.com). Caddy gestiona HTTPS automático.
+
+{$DOMAIN:localhost} {
+    encode zstd gzip
+
+    # Límite global de subida (cubre archivos de conocimiento de hasta 15 MB + multipart).
+    request_body {
+        max_size 25MB
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    # Stream en tiempo real (SSE): desactivar buffering.
+    handle /events {
+        reverse_proxy api:8000 {
+            flush_interval -1
+        }
+    }
+
+    # Rutas de API (nota: las rutas del SPA /admin* con Accept: text/html caen al SPA).
+    @api_paths {
+        path /health /auth/* /tenant /tenant/* /numbers /numbers/* /instagram /instagram/* /conversations /conversations/* /agent /agent/* /hours /knowledge /knowledge/* /usage /usage/* /webhooks/* /registration /registration/*
+    }
+    handle @api_paths {
+        reverse_proxy api:8000
+    }
+
+    # Rutas JSON de Superadmin (/admin/* sin Accept: text/html).
+    @admin_api {
+        path /admin/*
+        not header Accept *text/html*
+    }
+    handle @admin_api {
+        reverse_proxy api:8000
+    }
+
+    # Panel React (SPA).
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}

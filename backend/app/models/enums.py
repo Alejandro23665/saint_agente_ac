@@ -15,6 +15,12 @@ class BillingMode(StrEnum):
     USAGE = "usage"
 
 
+class SubscriptionStatus(StrEnum):
+    DEMO = "demo"
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+
+
 class MembershipRole(StrEnum):
     OWNER = "owner"
     ADMIN = "admin"

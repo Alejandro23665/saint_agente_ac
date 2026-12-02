@@ -20,3 +20,8 @@ Thumbs.db
 # QR temporales del script de prueba de Evolution
 qr-*.png
 dump.rdb
+
+# Logs locales, respaldos y paquetes git
+backend/logs/
+*.bak
+*.bundle
