@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth/session";
 import { inSetup } from "./auth/setupProgress";
 import { Logo } from "./components/Logo";
+import { LandingPage } from "./landing/LandingPage";
 import { AppLayout } from "./layout/AppLayout";
 import { AcceptInvitation } from "./pages/AcceptInvitation";
 import { AccountBusiness, AccountFrame, AccountHours, AccountHub, AccountInstagram, AccountPhones } from "./pages/AccountHub";
@@ -43,6 +44,7 @@ export function App() {
   if (location.pathname === "/registro") return <Register />;
 
   if (status === "anonymous") {
+    if (location.pathname === "/" || location.pathname === "/landing") return <LandingPage />;
     return location.pathname === "/iniciar-sesion" ? (
       <Login />
     ) : (
@@ -83,6 +85,7 @@ export function App() {
   const back = (location.state as { from?: string } | null)?.from;
   return (
     <Routes>
+      <Route path="/landing" element={<LandingPage />} />
       <Route path="/configurar" element={<SaintOnboarding />} />
       <Route path="/configurar/saint" element={<SaintOnboarding />} />
       <Route path="/iniciar-sesion" element={<Navigate to={back && back !== "/iniciar-sesion" ? back : "/"} replace />} />

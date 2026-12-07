@@ -105,7 +105,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             candidate = (static_root / full_path).resolve()
             if full_path and candidate.is_relative_to(static_root) and candidate.is_file():
                 return FileResponse(candidate)
-            return FileResponse(index_html)
+            return FileResponse(
+                index_html,
+                headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+            )
 
     return app
 
