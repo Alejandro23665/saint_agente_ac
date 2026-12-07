@@ -1,0 +1,700 @@
+/* ==========================================================================
+   SAINT — Modalidad de Configuración Conversacional (aislada)
+   Dos composiciones responsive distintas con la misma lógica:
+   - Escritorio (> 700px): pantalla completa estilo ChatGPT / Gemini, sin recuadro
+     exterior, pantalla inicial minimalista centrada y composer flotante amplio.
+   - Teléfono (<= 700px): experiencia app de mensajería a pantalla completa (100dvh)
+     con encabezado azul, burbujas y campo inferior fijo.
+   ========================================================================== */
+
+.Saint-page {
+  height: 100vh;
+  height: 100dvh;
+  background:
+    radial-gradient(circle at 14% 12%, rgba(8, 124, 255, 0.06) 0%, transparent 40%),
+    radial-gradient(circle at 86% 86%, rgba(9, 199, 242, 0.07) 0%, transparent 42%),
+    #f9fbff;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.Saint-top {
+  width: 100%;
+  padding: 16px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.Saint-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Escritorio: sin tarjeta exterior, integrado directamente a pantalla completa */
+.Saint-card {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Estado inicial en escritorio: bienvenida + composer centrados verticalmente */
+.Saint-idle .Saint-card {
+  justify-content: center;
+  align-items: center;
+  padding: 0 24px 56px;
+}
+
+.Saint-idle .Saint-stream {
+  display: none;
+}
+
+/* Pantalla de bienvenida minimalista (escritorio) */
+.Saint-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto 28px;
+  gap: 12px;
+  animation: SaintFadeUp 0.28s ease-out;
+}
+
+.Saint-welcome-title {
+  margin: 6px 0 0;
+  font-family: var(--font-title);
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-weight: 700;
+  color: var(--navy);
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.Saint-welcome-sub {
+  margin: 0;
+  font-size: 1.02rem;
+  color: var(--muted);
+  line-height: 1.55;
+  max-width: 520px;
+}
+
+.Saint-welcome-prompt {
+  margin: 6px 0 0;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: #edf4ff;
+  color: var(--intense);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+/* Encabezado azul: oculto en escritorio, protagonista en móvil */
+.Saint-head {
+  display: none;
+  position: relative;
+  padding: 16px 22px;
+  background: linear-gradient(115deg, #092b68 0%, #0756d9 56%, #087cff 100%);
+  color: #ffffff;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.Saint-head::after {
+  content: "";
+  position: absolute;
+  right: -40px;
+  top: -36px;
+  width: 240px;
+  height: 150px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(9, 199, 242, 0.34) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.Saint-head-profile {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  position: relative;
+  z-index: 1;
+}
+
+.Saint-avatar {
+  position: relative;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 2px solid #dbe7fb;
+  box-shadow: 0 6px 18px rgba(9, 43, 104, 0.12);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  flex-shrink: 0;
+}
+
+.Saint-avatar-lg {
+  width: 54px;
+  height: 54px;
+}
+
+.Saint-avatar-sm {
+  width: 32px;
+  height: 32px;
+  border: 1.5px solid #dbe7fb;
+  box-shadow: 0 2px 6px rgba(9, 43, 104, 0.08);
+  padding: 3px;
+}
+
+.Saint-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.Saint-online-badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #22c55e;
+  border: 2px solid #ffffff;
+}
+
+.Saint-head-title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.15;
+}
+
+.Saint-head-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 0.8rem;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.Saint-head-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #4ade80;
+}
+
+.Saint-head-mobile-actions {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+.Saint-head-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.Saint-head-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+/* Área de conversación (escritorio: columna central amplia sin recuadro) */
+.Saint-stream {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 24px 32px;
+}
+
+.Saint-stream-inner {
+  max-width: 780px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.Saint-day-pill {
+  align-self: center;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #eaf1fc;
+  color: #4b6186;
+  font-size: 0.76rem;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.Saint-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  animation: SaintFadeUp 0.22s ease-out;
+}
+
+@keyframes SaintFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.Saint-row-bot {
+  justify-content: flex-start;
+}
+
+.Saint-row-user {
+  justify-content: flex-end;
+}
+
+.Saint-msg-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: min(84%, 640px);
+}
+
+.Saint-bubble {
+  padding: 12px 17px 10px;
+  border-radius: 18px;
+  font-size: 0.96rem;
+  line-height: 1.56;
+  white-space: pre-line;
+}
+
+/* Escritorio: mensajes de Saint limpios y aireados (estilo ChatGPT/Gemini) */
+.Saint-bubble-bot {
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--ink);
+  border: 1px solid #e6eef9;
+  border-top-left-radius: 6px;
+  box-shadow: 0 2px 10px rgba(9, 43, 104, 0.03);
+}
+
+.Saint-bubble-user {
+  background: linear-gradient(135deg, #087cff 0%, #0756d9 100%);
+  color: #ffffff;
+  border-radius: 18px 18px 5px 18px;
+  padding: 10px 16px;
+  box-shadow: 0 5px 16px rgba(7, 86, 217, 0.22);
+  max-width: min(76%, 520px);
+  width: fit-content;
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.Saint-bubble-user .Saint-time {
+  margin-top: 0;
+  margin-left: auto;
+  color: rgba(255, 255, 255, 0.82);
+  opacity: 1;
+}
+
+.Saint-time {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 5px;
+  font-size: 0.7rem;
+  opacity: 0.62;
+  white-space: nowrap;
+}
+
+/* Botones de respuesta rápida integrados al hilo */
+.Saint-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 2px;
+}
+
+.Saint-option-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 1px solid #dbe7fa;
+  background: #ffffff;
+  color: var(--navy);
+  font-family: var(--font-text);
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(9, 43, 104, 0.04);
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.Saint-option-btn svg {
+  color: var(--electric);
+  flex-shrink: 0;
+}
+
+.Saint-option-btn:hover:not(:disabled) {
+  border-color: var(--electric);
+  background: #eef5ff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(8, 124, 255, 0.12);
+}
+
+.Saint-option-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Animación de escritura */
+.Saint-typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 13px 18px;
+}
+
+.Saint-typing span {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #087cff;
+  opacity: 0.35;
+  animation: SaintDot 1.2s infinite ease-in-out;
+}
+
+.Saint-typing span:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.Saint-typing span:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes SaintDot {
+  0%, 80%, 100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  40% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+/* Campo de escritura estilo ChatGPT / Gemini (centrado, amplio, redondeado) */
+.Saint-composer-shell {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 8px 24px 24px;
+  flex-shrink: 0;
+}
+
+.Saint-idle .Saint-composer-shell {
+  max-width: 720px;
+  padding: 0;
+}
+
+.Saint-composer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 20px;
+  background: #ffffff;
+  border: 1.5px solid #dce6f5;
+  border-radius: 999px;
+  box-shadow: 0 10px 30px rgba(9, 43, 104, 0.08), 0 2px 6px rgba(9, 43, 104, 0.03);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.Saint-composer:focus-within {
+  border-color: var(--electric);
+  box-shadow: 0 12px 34px rgba(8, 124, 255, 0.14), 0 0 0 3px rgba(8, 124, 255, 0.1);
+}
+
+.Saint-input-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.Saint-input {
+  flex: 1;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  font-size: 0.98rem;
+  font-family: var(--font-text);
+  color: var(--ink);
+  padding: 8px 0;
+  min-width: 0;
+}
+
+.Saint-input:focus,
+.Saint-input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.Saint-input::placeholder {
+  color: #8294b0;
+}
+
+.Saint-send {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #087cff 0%, #0756d9 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(8, 124, 255, 0.28);
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.Saint-send:hover:not(:disabled) {
+  transform: scale(1.04);
+}
+
+.Saint-send:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* Selector de modalidad (/configurar/modo) y botón discreto no invasivo */
+.Saint-choice-grid {
+  max-width: 860px;
+  width: 100%;
+  margin: 36px auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.Saint-choice-card {
+  background: #ffffff;
+  border: 1.5px solid #dde7f6;
+  border-radius: 20px;
+  padding: 26px;
+  box-shadow: 0 8px 28px rgba(9, 43, 104, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.Saint-choice-card:hover {
+  border-color: var(--electric);
+  transform: translateY(-2px);
+}
+
+.Saint-choice-featured {
+  border-color: rgba(8, 124, 255, 0.45);
+  background: linear-gradient(180deg, #ffffff 0%, #f6faff 100%);
+}
+
+.Saint-launcher {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px 10px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #092b68 0%, #0756d9 100%);
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+  box-shadow: 0 10px 28px rgba(9, 43, 104, 0.28);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.Saint-launcher:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(7, 86, 217, 0.36);
+}
+
+/* ==========================================================================
+   TELÉFONO (<= 700px): CONSERVA EXPERIENCIA APP DE MENSAJERÍA (100dvh)
+   ========================================================================== */
+@media (max-width: 700px) {
+  .Saint-page {
+    padding: 0;
+    background: #ffffff;
+  }
+
+  .Saint-top {
+    display: none;
+  }
+
+  .Saint-welcome {
+    display: none;
+  }
+
+  .Saint-idle .Saint-card {
+    justify-content: flex-start;
+    align-items: stretch;
+    padding: 0;
+  }
+
+  .Saint-idle .Saint-stream {
+    display: block;
+  }
+
+  .Saint-head {
+    display: flex;
+    padding: 12px 14px;
+    flex-shrink: 0;
+  }
+
+  .Saint-head-mobile-actions {
+    display: flex;
+  }
+
+  .Saint-avatar-lg {
+    width: 40px;
+    height: 40px;
+    border-color: rgba(255, 255, 255, 0.85);
+    padding: 4px;
+  }
+
+  .Saint-online-badge {
+    border-color: #0756d9;
+  }
+
+  .Saint-avatar-sm {
+    width: 28px;
+    height: 28px;
+  }
+
+  .Saint-stream {
+    padding: 14px 12px 16px;
+    background: linear-gradient(180deg, #fafcff 0%, #f5f9ff 100%);
+  }
+
+  .Saint-stream-inner {
+    gap: 12px;
+  }
+
+  .Saint-row {
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .Saint-msg-col {
+    max-width: 86%;
+  }
+
+  .Saint-bubble {
+    padding: 10px 13px 8px;
+    font-size: 0.92rem;
+    line-height: 1.48;
+  }
+
+  .Saint-bubble-bot {
+    background: #ffffff;
+    border-bottom-left-radius: 5px;
+    border-top-left-radius: 18px;
+  }
+
+  .Saint-options {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .Saint-composer-shell,
+  .Saint-idle .Saint-composer-shell {
+    max-width: none;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: #ffffff;
+    border-top: 1px solid #e6eef9;
+  }
+
+  .Saint-composer {
+    padding: 4px 4px 4px 14px;
+    background: #f3f7fd;
+    border: 1.5px solid #e1ebf9;
+    box-shadow: none;
+  }
+
+  .Saint-input {
+    font-size: 0.94rem;
+    padding: 6px 0;
+  }
+
+  .Saint-choice-grid {
+    grid-template-columns: 1fr;
+    padding: 0 16px;
+  }
+}
+
+
+
+/* Modo embebido dentro del panel principal (ej. /agente/personalidad) */
+.Saint-embedded {
+  height: calc(100vh - 112px);
+  height: calc(100dvh - 112px);
+  min-height: 520px;
+}
+
+@media (max-width: 700px) {
+  .Saint-embedded {
+    height: calc(100vh - 122px);
+    height: calc(100dvh - 122px);
+    min-height: 440px;
+  }
+}

@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     # Qué escribe las respuestas del bot: "openrouter" (OPENROUTER_API_KEY + LLM_MODEL) o
     # "anthropic" (Claude directo, ANTHROPIC_API_KEY). Sin la clave, el bot contesta con un eco.
     llm_provider: Literal["openrouter", "anthropic"] = "openrouter"
-    llm_model: str = "google/gemini-2.5-flash"
+    llm_model: str = "google/gemini-3.5-flash"
     anthropic_api_key: SecretStr = SecretStr("")
 
     # Inicio de sesión del panel (bloque 5.1). JWT_SECRET firma los pases de 15 minutos:
@@ -86,7 +86,7 @@ class Settings(BaseSettings):
     # modelos distintos no se pueden comparar).
     embedding_model: str = "google/gemini-embedding-2"
     # Modelo con visión de OpenRouter: lee el texto y describe las imágenes que sube el negocio.
-    vision_model: str = "google/gemini-2.5-flash"
+    vision_model: str = "google/gemini-3.5-flash"
 
     # Precio del modelo de IA en dólares por millón de tokens, para estimar el costo en la
     # pantalla Consumo (bloque 6.10). Sin precios, el panel muestra los tokens y no el costo:

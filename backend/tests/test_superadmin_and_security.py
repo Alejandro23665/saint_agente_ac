@@ -160,32 +160,6 @@ async def test_registro_publico_nace_en_demo_y_limita_a_un_negocio(factory) -> N
         )
 
 
-async def test_enlace_vip_vincula_negocio_y_aplica_estado_inicial(factory) -> None:
-    _info, url = await registration.create_link(
-        plan="Pro",
-        initial_status=SubscriptionStatus.ACTIVE,
-        factory=factory,
-    )
-    token = url.rsplit("#", 1)[-1]
-    acc = await registration.create_account(
-        token,
-        email=f"vip-{uuid.uuid4().hex[:8]}@ejemplo.com",
-        password="clave-muy-segura-123",
-        full_name="Laura VIP",
-        factory=factory,
-    )
-    tenant_id = await registration.create_business(
-        acc.user.id, business_name="Tienda VIP", factory=factory
-    )
-    async with tenant_session(tenant_id, acc.user.id, factory=factory) as s:
-        t = await s.get_one(Tenant, tenant_id)
-        assert t.subscription_status is SubscriptionStatus.ACTIVE
-        assert t.plan == "Pro"
-
-    links = await registration.list_links(factory=factory)
-    assert any(l.used_tenant_name == "Tienda VIP" for l in links)
-
-
 async def test_agente_no_puede_editar_ubicacion_ni_comercial_por_rutas_registro(
     owner_engine, factory
 ) -> None:

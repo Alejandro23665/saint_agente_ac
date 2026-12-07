@@ -5,17 +5,10 @@ import type {
   BusinessCommercialIn,
   BusinessIn,
   BusinessLocationIn,
-  RegistrationPreview,
   Session,
 } from "./types";
 
 export const registrationApi = {
-  preview: (token: string) =>
-    api<RegistrationPreview>("/auth/registration/preview", {
-      method: "POST",
-      body: { token },
-      auth: false,
-    }),
   // Crea la cuenta (sin negocio) y deja la sesión abierta (usar desde useAuth().createAccount).
   createAccount: (body: AccountIn) =>
     api<Session>("/auth/registration/account", { method: "POST", body, auth: false }),

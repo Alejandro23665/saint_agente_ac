@@ -1,15 +1,14 @@
 /**
- * Crear la cuenta: /registro (o /registro#<token> con un enlace de un solo uso).
+ * Crear la cuenta: /registro.
  *
- * Solo pide nombre, correo, contraseña y la confirmación. Al crear la cuenta, la persona
- * entra y sigue con los pasos para crear su negocio (ver Setup.tsx).
+ * Registro público estándar: pide nombre, correo, contraseña y confirmación. Al crear la
+ * cuenta, la persona entra y sigue con los pasos para crear su negocio (ver Setup.tsx).
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { ApiError } from "../api/client";
-import { registrationApi } from "../api/register";
 import type { AccountIn } from "../api/types";
 import { LIMITS } from "../api/types";
 import { useAuth } from "../auth/session";
@@ -18,7 +17,6 @@ import { Icon } from "../components/Icon";
 import { Logo } from "../components/Logo";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_TOKEN = 20;
 
 type Problem = { kind: "error" | "warn"; title: string; text: string; login?: boolean } | null;
 
@@ -70,9 +68,6 @@ function problemFor(error: unknown, fieldErrors: Record<string, string>): Proble
       login: true,
     };
   }
-  if (error instanceof ApiError && error.status === 404) {
-    return { kind: "error", title: "El enlace ya no sirve", text: "El enlace de registro venció o ya fue usado. Pide uno nuevo." };
-  }
   if (error instanceof ApiError && error.status === 429) {
     return { kind: "warn", title: "Espera unos minutos", text: "Hubo muchos intentos seguidos. Intenta de nuevo en unos minutos." };
   }
@@ -99,11 +94,8 @@ function problemFor(error: unknown, fieldErrors: Record<string, string>): Proble
 }
 
 export function Register() {
-  const location = useLocation();
   const navigate = useNavigate();
   const { createAccount } = useAuth();
-  const [token] = useState(() => decodeURIComponent(location.hash.replace(/^#/, "")).trim());
-  const [linkInvalid, setLinkInvalid] = useState(false);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -122,19 +114,6 @@ export function Register() {
       return next;
     });
   }
-
-  useEffect(() => {
-    if (location.hash) navigate("/registro", { replace: true });
-  }, [location.hash, navigate]);
-
-  useEffect(() => {
-    if (token.length < MIN_TOKEN) return;
-    let alive = true;
-    registrationApi.preview(token).catch(() => alive && setLinkInvalid(true));
-    return () => {
-      alive = false;
-    };
-  }, [token]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -161,7 +140,6 @@ export function Register() {
     setProblem(null);
     setBusy(true);
     const body: AccountIn = {
-      token: token.length >= MIN_TOKEN ? token : null,
       email: email.trim(),
       password,
       full_name: fullName.trim(),
@@ -190,11 +168,6 @@ export function Register() {
             </p>
           </div>
 
-          {linkInvalid && (
-            <Alert kind="warn" title="El enlace ya no sirve">
-              Este enlace venció o ya fue usado. Si deseas probar Saint, puedes recargar sin enlace para crear una cuenta en modo Demo.
-            </Alert>
-          )}
           {problem && (
             <Alert kind={problem.kind} title={problem.title}>
               {problem.text} {problem.login && <Link to="/iniciar-sesion">Iniciar sesión</Link>}

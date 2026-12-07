@@ -1,11 +1,7 @@
-"""Registro de un negocio nuevo desde un enlace de un solo uso (asistente de registro).
+"""Registro público de cuentas y asistente de creación de negocio.
 
-Nosotros generamos un enlace por cliente (`registration_links`). La persona lo abre, llena
-el asistente y, al terminar, aquí se crean su cuenta y su negocio (dueña) y se abre la
-sesión. El enlace queda usado.
-
-Igual que las invitaciones, la base guarda solo la huella (SHA-256) del enlace, no el
-enlace. Crear el negocio salta RLS (todavía no existe) con la función
+La persona crea su cuenta y luego completa el asistente para crear su negocio (queda como
+dueña) y abrir sesión. Crear el negocio salta RLS (todavía no existe) con la función
 `create_tenant_for_registration` de la migración 0008; después todo va con el negocio
 activo y RLS.
 """
@@ -13,7 +9,6 @@ activo y RLS.
 import re
 import unicodedata
 import uuid
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -22,9 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth_tokens import MIN_PASSWORD_LENGTH, REFRESH_TOKEN_DAYS, hash_password
 from app.core.config import get_settings
-from app.core.security import hash_secret, new_secret
 from app.db.session import SessionFactory, set_request_context, tenant_session
-from app.models import RegistrationLink, Tenant, User
+from app.models import Tenant, User
 from app.models.enums import SubscriptionStatus
 from app.services import audit, hours
 from app.services.auth import NewSession, open_session
@@ -38,8 +32,6 @@ from app.services.members import (
 
 Factory = async_sessionmaker[AsyncSession]
 
-# Cuánto dura un enlace de registro antes de vencer.
-LINK_DAYS = 30
 NAME_MAX = 120
 BUSINESS_TYPE_MAX = 80
 DESCRIPTION_MAX = 500
@@ -63,29 +55,8 @@ PAYMENT_KINDS = (
 DELIVERY_KINDS = ("delivery", "retiro", "consumo", "otro")
 
 
-class InvalidRegistrationLinkError(Exception):
-    """El enlace no sirve: no existe, venció o ya se usó."""
-
-
 class EmailAlreadyExistsError(Exception):
     """Ya hay una cuenta con ese correo: hay que iniciar sesión."""
-
-
-@dataclass(frozen=True)
-class RegistrationLinkInfo:
-    id: uuid.UUID
-    plan: str | None
-    initial_status: SubscriptionStatus
-    trial_days: int | None
-    expires_at: datetime
-    created_at: datetime
-    used_at: datetime | None
-    used_tenant_name: str | None = None
-
-
-@dataclass(frozen=True)
-class LinkPreview:
-    plan: str | None
 
 
 def _now() -> datetime:
@@ -207,116 +178,10 @@ def _clean_delivery_methods(items: list | None) -> list[dict]:
     return clean
 
 
-# --- Enlaces (lado admin) ---
-
-
-def _link_info(link: RegistrationLink, tenant_name: str | None = None) -> RegistrationLinkInfo:
-    return RegistrationLinkInfo(
-        link.id,
-        link.plan,
-        link.initial_status,
-        link.trial_days,
-        link.expires_at,
-        link.created_at,
-        link.used_at,
-        tenant_name,
-    )
-
-
-def link_url(token: str) -> str:
-    # El token va después de '#': no viaja al servidor ni queda en los registros.
-    return f"{get_settings().panel_url.rstrip('/')}/registro#{token}"
-
-
-async def create_link(
-    *,
-    plan: str | None = None,
-    initial_status: SubscriptionStatus = SubscriptionStatus.ACTIVE,
-    trial_days: int | None = None,
-    created_by_user_id: uuid.UUID | None = None,
-    expires_in_days: int = LINK_DAYS,
-    factory: Factory = SessionFactory,
-) -> tuple[RegistrationLinkInfo, str]:
-    """Crea un enlace y devuelve (info, enlace con el token). El token se muestra una vez."""
-    plan = _clean_text(plan, "el plan", 60, required=False)
-    if initial_status is SubscriptionStatus.SUSPENDED:
-        raise InvalidInputError("Un enlace de registro solo puede crear cuentas en demo o activas")
-    if trial_days is not None and not 1 <= trial_days <= 365:
-        raise InvalidInputError("Los días de demo deben estar entre 1 y 365")
-    raw = new_secret()
-    async with factory() as session, session.begin():
-        link = RegistrationLink(
-            token_hash=hash_secret(raw),
-            plan=plan,
-            initial_status=initial_status,
-            trial_days=trial_days if initial_status is SubscriptionStatus.DEMO else None,
-            created_by_user_id=created_by_user_id,
-            expires_at=_now() + timedelta(days=expires_in_days),
-        )
-        session.add(link)
-        await session.flush()
-        await session.refresh(link)
-        info = _link_info(link)
-    return info, link_url(raw)
-
-
-async def list_links(
-    *, limit: int = 100, factory: Factory = SessionFactory
-) -> list[RegistrationLinkInfo]:
-    """Los enlaces creados, el más nuevo primero (con el negocio si ya se usó)."""
-    async with factory() as session:
-        rows = (
-            await session.execute(
-                text("SELECT * FROM admin_list_registration_links(:lim)"),
-                {"lim": min(max(limit, 1), 200)},
-            )
-        ).all()
-        return [
-            RegistrationLinkInfo(
-                id=r.id,
-                plan=r.plan,
-                initial_status=SubscriptionStatus(r.initial_status),
-                trial_days=r.trial_days,
-                expires_at=r.expires_at,
-                created_at=r.created_at,
-                used_at=r.used_at,
-                used_tenant_name=r.used_tenant_name,
-            )
-            for r in rows
-        ]
-
-
-async def revoke_link(link_id: uuid.UUID, *, factory: Factory = SessionFactory) -> None:
-    """Anula un enlace que no se usó: vence en el acto."""
-    async with factory() as session, session.begin():
-        link = await session.scalar(
-            select(RegistrationLink).where(RegistrationLink.id == link_id).with_for_update()
-        )
-        if link is None:
-            raise InvalidRegistrationLinkError
-        if link.used_at is None:
-            link.expires_at = func.now()
-
-
-async def preview_link(token: str, *, factory: Factory = SessionFactory) -> LinkPreview:
-    """Lo que el panel ve al abrir el enlace, antes de registrarse."""
-    async with factory() as session:
-        row = (
-            await session.execute(
-                text("SELECT id, plan FROM open_registration_link(:h)"),
-                {"h": hash_secret(token)},
-            )
-        ).first()
-    if row is None:
-        raise InvalidRegistrationLinkError
-    return LinkPreview(row.plan)
-
-
 # --- Registro (lado de la persona) ---
 
 
 async def create_account(
-    token: str | None = None,
     *,
     email: str,
     password: str,
@@ -325,11 +190,7 @@ async def create_account(
     ip: str | None = None,
     factory: Factory = SessionFactory,
 ) -> NewSession:
-    """Crea la cuenta (el usuario) desde el enlace y abre la sesión. Sin negocio todavía.
-
-    Con `token`, se exige un enlace de registro válido y se marca usado. Sin `token`, es
-    registro público (quien abra el formulario). El negocio se crea después, con los pasos.
-    """
+    """Crea la cuenta (el usuario) y abre la sesión. Sin negocio todavía."""
     email = _clean_email(email)
     name = _clean_text(full_name, "tu nombre", NAME_MAX, required=True)
     if len(password) < MIN_PASSWORD_LENGTH:
@@ -338,28 +199,12 @@ async def create_account(
         )
 
     async with factory() as session, session.begin():
-        link = None
-        if token:
-            link = await session.scalar(
-                select(RegistrationLink)
-                .where(
-                    RegistrationLink.token_hash == hash_secret(token),
-                    RegistrationLink.used_at.is_(None),
-                    RegistrationLink.expires_at > func.now(),
-                )
-                .with_for_update()
-            )
-            if link is None:
-                raise InvalidRegistrationLinkError
         if await session.scalar(select(User.id).where(User.email == email)) is not None:
             raise EmailAlreadyExistsError
 
         user = User(email=email, full_name=name, password_hash=hash_password(password))
         session.add(user)
         await session.flush()
-        if link is not None:
-            link.used_at = func.now()
-            link.used_by_user_id = user.id
         user.last_login_at = func.now()
         expires_at = _now() + timedelta(days=REFRESH_TOKEN_DAYS)
         raw = await open_session(session, user.id, expires_at, user_agent, ip)
@@ -376,11 +221,8 @@ async def create_business(
 ) -> uuid.UUID:
     """Crea el primer negocio del usuario (queda como dueño). Devuelve el id del negocio.
 
-    - Si el usuario llegó por registro público, el negocio nace en Demo limitada
-      (`default_demo_days` días y `default_demo_ai_limit` respuestas IA) y la cuenta solo
-      puede crear 1 negocio propio.
-    - Si llegó con un enlace creado desde Superadmin, hereda su `plan`, `initial_status`
-      y `trial_days` y queda vinculado en `registration_links.used_tenant_id`.
+    El negocio nace en Demo limitada (`default_demo_days` días y `default_demo_ai_limit`
+    respuestas IA) y la cuenta solo puede crear 1 negocio propio.
     """
     business = _clean_text(business_name, "el nombre del negocio", NAME_MAX, required=True)
     business_type = _clean_text(
@@ -391,22 +233,13 @@ async def create_business(
 
     async with factory() as session, session.begin():
         user = await session.get(User, user_id)
-        pending_link = await session.scalar(
-            select(RegistrationLink)
-            .where(
-                RegistrationLink.used_by_user_id == user_id,
-                RegistrationLink.used_tenant_id.is_(None),
-            )
-            .order_by(RegistrationLink.used_at.desc())
-            .with_for_update()
-        )
         owned_count = int(
             await session.scalar(
                 text("SELECT count_user_owned_tenants(:u)"), {"u": str(user_id)}
             )
             or 0
         )
-        if owned_count >= 1 and pending_link is None and not (user and user.is_platform_admin):
+        if owned_count >= 1 and not (user and user.is_platform_admin):
             raise ConflictError("Ya tienes un negocio creado en tu cuenta.")
 
         tenant_id = await session.scalar(
@@ -424,18 +257,9 @@ async def create_business(
         tenant = await session.get_one(Tenant, tenant_id)
         tenant.business_type = business_type
         tenant.description = description
-        if pending_link is not None:
-            pending_link.used_tenant_id = tenant_id
-            tenant.plan = pending_link.plan
-            tenant.subscription_status = pending_link.initial_status
-            if pending_link.initial_status is SubscriptionStatus.DEMO:
-                days = pending_link.trial_days or settings.default_demo_days
-                tenant.trial_ends_at = _now() + timedelta(days=days)
-                tenant.demo_ai_limit = settings.default_demo_ai_limit
-        else:
-            tenant.subscription_status = SubscriptionStatus.DEMO
-            tenant.trial_ends_at = _now() + timedelta(days=settings.default_demo_days)
-            tenant.demo_ai_limit = settings.default_demo_ai_limit
+        tenant.subscription_status = SubscriptionStatus.DEMO
+        tenant.trial_ends_at = _now() + timedelta(days=settings.default_demo_days)
+        tenant.demo_ai_limit = settings.default_demo_ai_limit
         audit.record(
             session,
             tenant_id=tenant_id,

@@ -6,14 +6,11 @@ import { App } from "../App";
 import { SessionProvider } from "../auth/session";
 import { ToastProvider } from "../components/Toast";
 
-const TOKEN = "token-de-registro-largo-123456";
-
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 interface World {
-  previewStatus: number;
   accountStatus: number;
   calls: { method: string; url: string; body: Record<string, unknown> | undefined }[];
 }
@@ -37,9 +34,6 @@ function fakeApi(w: World) {
     w.calls.push({ method, url, body });
 
     if (url === "/auth/refresh") return json(401, { detail: "sin sesión" });
-    if (url === "/auth/registration/preview") {
-      return w.previewStatus === 200 ? json(200, { plan: null }) : json(w.previewStatus, { detail: "no" });
-    }
     if (url === "/auth/registration/account") {
       if (w.accountStatus !== 200) return json(w.accountStatus, { detail: "Ese correo ya existe." });
       return json(200, {
@@ -92,18 +86,23 @@ async function fillAccount(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Crear cuenta" }));
 }
 
-test("la cuenta se crea y sigue con los pasos del negocio", async () => {
-  const w: World = { previewStatus: 200, accountStatus: 200, calls: [] };
+test("la cuenta se crea sin token y sigue con los pasos del negocio", async () => {
+  const w: World = { accountStatus: 200, calls: [] };
   fakeApi(w);
   const user = userEvent.setup();
-  renderApp(`/registro#${TOKEN}`);
+  renderApp("/registro");
 
   await fillAccount(user);
 
   // Se creó la cuenta (sin negocio) y se entró al asistente.
   await waitFor(() => expect(w.calls.some((c) => c.url === "/auth/registration/account")).toBe(true));
   const account = w.calls.find((c) => c.url === "/auth/registration/account")!;
-  expect(account.body).toMatchObject({ token: TOKEN, email: "ana@negocio.com", full_name: "Ana Dueña" });
+  expect(account.body).toEqual({
+    email: "ana@negocio.com",
+    password: "clave-segura-123",
+    full_name: "Ana Dueña",
+    remember: true,
+  });
 
   // Paso 1: Tu negocio.
   await screen.findByRole("heading", { name: "Tu negocio" });
@@ -116,10 +115,10 @@ test("la cuenta se crea y sigue con los pasos del negocio", async () => {
 });
 
 test("valida el correo y la contraseña antes de crear la cuenta", async () => {
-  const w: World = { previewStatus: 200, accountStatus: 200, calls: [] };
+  const w: World = { accountStatus: 200, calls: [] };
   fakeApi(w);
   const user = userEvent.setup();
-  renderApp(`/registro#${TOKEN}`);
+  renderApp("/registro");
 
   await screen.findByRole("heading", { name: "Crea tu cuenta" });
   await user.type(screen.getByLabelText("Correo electrónico"), "no-es-correo");
@@ -129,20 +128,12 @@ test("valida el correo y la contraseña antes de crear la cuenta", async () => {
 });
 
 test("si el correo ya existe, manda a iniciar sesión", async () => {
-  const w: World = { previewStatus: 200, accountStatus: 409, calls: [] };
+  const w: World = { accountStatus: 409, calls: [] };
   fakeApi(w);
   const user = userEvent.setup();
-  renderApp(`/registro#${TOKEN}`);
+  renderApp("/registro");
 
   await fillAccount(user);
   expect(await screen.findByText("Ya tienes una cuenta")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Iniciar sesión" })).toHaveAttribute("href", "/iniciar-sesion");
-});
-
-test("un enlace que no sirve lo avisa, pero deja crear la cuenta", async () => {
-  const w: World = { previewStatus: 404, accountStatus: 200, calls: [] };
-  fakeApi(w);
-  renderApp(`/registro#${TOKEN}`);
-  expect(await screen.findByText("El enlace ya no sirve")).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "Crea tu cuenta" })).toBeInTheDocument();
 });

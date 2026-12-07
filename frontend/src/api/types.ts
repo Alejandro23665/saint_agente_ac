@@ -41,11 +41,7 @@ export interface AcceptInvitationIn {
   remember?: boolean;
 }
 
-// --- Registro de un negocio nuevo (/auth/registration y /admin/registration-links) ---
-
-export interface RegistrationPreview {
-  plan: string | null;
-}
+// --- Registro público de un negocio nuevo (/auth/registration y /registration) ---
 
 export type PaymentKind =
   | "pago_movil"
@@ -74,7 +70,6 @@ export interface DeliveryMethod {
 }
 
 export interface AccountIn {
-  token?: string | null; // con enlace de un solo uso; sin él, registro público
   email: string;
   password: string;
   full_name: string;
@@ -128,21 +123,6 @@ export interface SubscriptionInfo {
   ai_replies_used: number;
   demo_ai_limit: number;
   billing_contact_url: string | null;
-}
-
-export interface RegistrationLink {
-  id: string;
-  plan: string | null;
-  initial_status?: SubscriptionStatus;
-  trial_days?: number | null;
-  expires_at: string;
-  created_at: string;
-  used_at: string | null;
-  used_tenant_name: string | null;
-}
-
-export interface NewRegistrationLink extends RegistrationLink {
-  link: string; // se muestra una sola vez
 }
 
 export interface AdminTenant {

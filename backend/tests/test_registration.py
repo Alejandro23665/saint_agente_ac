@@ -1,10 +1,9 @@
-"""Registro: crear la cuenta (usuario) y luego el negocio con los pasos.
+"""Registro público: crear la cuenta (usuario) y luego el negocio con los pasos.
 
 Se prueba el servicio y las rutas. Redis se usa solo en la ruta de cuenta (freno de intentos).
 """
 
 import uuid
-from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -13,13 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.api.auth import get_redis
 from app.api.webhooks import get_session_factory
-from app.core.auth_tokens import create_access_token, hash_password
+from app.core.auth_tokens import hash_password
 from app.core.config import get_settings
 from app.core.redis import create_redis
-from app.core.security import hash_secret
 from app.db.session import tenant_session
 from app.main import create_app
-from app.models import RegistrationLink, Tenant, TenantMembership, User
+from app.models import Tenant, TenantMembership, User
 from app.models.enums import MembershipRole
 from app.services import registration
 from app.services.members import InvalidInputError
@@ -47,11 +45,6 @@ def factory(app_engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(app_engine, expire_on_commit=False)
 
 
-async def new_link(factory, **kwargs) -> str:
-    _info, link = await registration.create_link(factory=factory, **kwargs)
-    return link.rsplit("#", 1)[-1]
-
-
 async def new_account(factory, **kwargs):
     return await registration.create_account(
         email=email(), password="clave-segura-123", full_name="Ana Dueña", factory=factory, **kwargs
@@ -59,13 +52,6 @@ async def new_account(factory, **kwargs):
 
 
 # --- Cuenta ---
-
-
-async def test_crear_enlace_y_preview(factory) -> None:
-    info, link = await registration.create_link(plan="pro", factory=factory)
-    assert info.plan == "pro" and "#" in link
-    preview = await registration.preview_link(link.rsplit("#", 1)[-1], factory=factory)
-    assert preview.plan == "pro"
 
 
 async def test_crear_cuenta_sin_negocio(factory) -> None:
@@ -78,22 +64,6 @@ async def test_crear_cuenta_sin_negocio(factory) -> None:
                 select(TenantMembership).where(TenantMembership.user_id == session.user.id)
             )
             is None
-        )
-
-
-async def test_cuenta_con_enlace_lo_marca_usado(factory) -> None:
-    token = await new_link(factory)
-    await registration.create_account(
-        token, email=email(), password="clave-segura-123", full_name="Ana", factory=factory
-    )
-    async with factory() as s:
-        link = await s.scalar(
-            select(RegistrationLink).where(RegistrationLink.token_hash == hash_secret(token))
-        )
-        assert link.used_at is not None
-    with pytest.raises(registration.InvalidRegistrationLinkError):
-        await registration.create_account(
-            token, email=email(), password="clave-segura-123", full_name="Otra", factory=factory
         )
 
 
@@ -180,16 +150,6 @@ async def test_el_horario_es_obligatorio(factory) -> None:
         )
 
 
-async def test_listar_y_anular_enlaces(factory) -> None:
-    _info, _ = await registration.create_link(factory=factory)
-    info, _ = await registration.create_link(plan="basico", factory=factory)
-    assert any(i.id == info.id for i in await registration.list_links(factory=factory))
-    await registration.revoke_link(info.id, factory=factory)
-    async with factory() as s:
-        link = await s.get(RegistrationLink, info.id)
-    assert link.expires_at <= datetime.now(UTC)
-
-
 # --- API ---
 
 
@@ -200,7 +160,7 @@ def build_app(factory, redis):
     return app
 
 
-async def test_api_cuenta_negocio_y_admin(factory, owner_engine) -> None:
+async def test_api_cuenta_y_negocio(factory) -> None:
     redis = create_redis(get_settings().redis_url)
     app = build_app(factory, redis)
     transport = httpx.ASGITransport(app=app)
@@ -246,55 +206,11 @@ async def test_api_cuenta_negocio_y_admin(factory, owner_engine) -> None:
                     headers=auth,
                 )
             ).status_code == 204
-
-        # Admin (personal de la plataforma)
-        async with AsyncSession(owner_engine) as s, s.begin():
-            admin = User(
-                email=f"staff-{uuid.uuid4().hex[:8]}@saint.ai",
-                full_name="Staff",
-                password_hash=hash_password("clave-staff-123"),
-                is_platform_admin=True,
-            )
-            s.add(admin)
-            await s.flush()
-            admin_id = admin.id
-        access, _ = create_access_token(admin_id)
-        headers = {"Authorization": f"Bearer {access}"}
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-            created = await client.post(
-                "/admin/registration-links", json={"plan": "pro"}, headers=headers
-            )
-            assert created.status_code == 201 and "#" in created.json()["link"]
-            assert (
-                await client.get("/admin/registration-links", headers=headers)
-            ).status_code == 200
     finally:
         await redis.aclose()
 
 
-async def test_api_admin_sin_ser_staff(factory, owner_engine) -> None:
-    async with AsyncSession(owner_engine) as s, s.begin():
-        normal = User(
-            email=f"normal-{uuid.uuid4().hex[:8]}@x.com",
-            full_name="Normal",
-            password_hash=hash_password("clave-normal-1"),
-        )
-        s.add(normal)
-        await s.flush()
-        normal_id = normal.id
-    access, _ = create_access_token(normal_id)
-    app = build_app(factory, None)
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        r = await client.get(
-            "/admin/registration-links", headers={"Authorization": f"Bearer {access}"}
-        )
-        assert r.status_code == 403
-
-
 def test_las_coordenadas_fuera_de_rango_se_rechazan() -> None:
-    from app.services.members import InvalidInputError
-
     with pytest.raises(InvalidInputError):
         registration._clean_location({**LOCATION, "lat": 123})
     with pytest.raises(InvalidInputError):

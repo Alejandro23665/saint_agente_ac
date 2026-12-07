@@ -88,10 +88,6 @@ export function AdminFrame({ standalone = false }: { standalone?: boolean }) {
           <Icon name="team" size={15} />
           Usuarios
         </NavLink>
-        <NavLink to="/admin/enlaces" className={({ isActive }) => (isActive ? "subnav-pill active" : "subnav-pill")}>
-          <Icon name="link" size={15} />
-          Enlaces VIP
-        </NavLink>
       </nav>
     </div>
   );

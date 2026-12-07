@@ -11,17 +11,16 @@ import { AgentPage } from "./pages/Agent";
 import { AgentCatalog, AgentFrame, AgentHub } from "./pages/AgentHub";
 import { ChooseBusiness } from "./pages/ChooseBusiness";
 import { History } from "./pages/History";
-import { Home } from "./pages/Home";
 import { Inbox } from "./pages/Inbox";
 import { Knowledge } from "./pages/Knowledge";
 import { Login } from "./pages/Login";
 import { Numbers } from "./pages/Numbers";
 import { Register } from "./pages/Register";
-import { RegistrationLinks } from "./pages/RegistrationLinks";
 import { Settings } from "./pages/Settings";
-import { Setup } from "./pages/Setup";
 import { Team } from "./pages/Team";
 import { Usage } from "./pages/Usage";
+import { SaintOnboarding } from "./saint/SaintOnboarding";
+import { SimpleHome } from "./simple/SimpleHome";
 
 function Splash() {
   return (
@@ -40,7 +39,7 @@ export function App() {
   // El enlace de invitación se abre con o sin sesión (y no debe perder el #token).
   if (location.pathname === "/invitacion") return <AcceptInvitation />;
 
-  // El enlace de registro también (el token va después del # y se quita al abrir).
+  // Registro público de cuenta nueva (accesible con o sin sesión).
   if (location.pathname === "/registro") return <Register />;
 
   if (status === "anonymous") {
@@ -59,30 +58,37 @@ export function App() {
           <Route path="/admin" element={<AdminFrame standalone />}>
             <Route index element={<AdminTenants />} />
             <Route path="usuarios" element={<AdminUsers />} />
-            <Route path="enlaces" element={<RegistrationLinks />} />
           </Route>
-          <Route path="/configurar" element={<Setup />} />
+          <Route path="/configurar" element={<SaintOnboarding />} />
+          <Route path="/configurar/saint" element={<SaintOnboarding />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       );
     }
-    // Sin negocios todavía: crear el primero con el asistente. Con negocios: elegir cuál.
+    // Sin negocios todavía: configurar el primero conversando con Saint.
     if (!session || session.tenants.length === 0) {
-      return location.pathname === "/configurar" ? <Setup /> : <Navigate to="/configurar" replace />;
+      if (location.pathname === "/configurar" || location.pathname === "/configurar/saint") {
+        return <SaintOnboarding />;
+      }
+      return <Navigate to="/configurar" replace />;
     }
     return location.pathname === "/elegir-negocio" ? <ChooseBusiness /> : <Navigate to="/elegir-negocio" replace />;
   }
 
   // A mitad del asistente (ya con negocio creado): seguir ahí hasta terminar.
-  if (session.active_tenant && inSetup(session.user.id)) return <Setup />;
+  if (session.active_tenant && inSetup(session.user.id)) {
+    return <SaintOnboarding />;
+  }
 
   const back = (location.state as { from?: string } | null)?.from;
   return (
     <Routes>
+      <Route path="/configurar" element={<SaintOnboarding />} />
+      <Route path="/configurar/saint" element={<SaintOnboarding />} />
       <Route path="/iniciar-sesion" element={<Navigate to={back && back !== "/iniciar-sesion" ? back : "/"} replace />} />
       <Route path="/elegir-negocio" element={session.tenants.length > 1 ? <ChooseBusiness /> : <Navigate to="/" replace />} />
       <Route element={<AppLayout />}>
-        <Route index element={<Home />} />
+        <Route index element={<SimpleHome />} />
         <Route path="cuenta" element={<AccountFrame />}>
           <Route index element={<AccountHub />} />
           <Route path="negocio" element={<AccountBusiness />} />
@@ -109,7 +115,6 @@ export function App() {
         >
           <Route index element={<AdminTenants />} />
           <Route path="usuarios" element={<AdminUsers />} />
-          <Route path="enlaces" element={<RegistrationLinks />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

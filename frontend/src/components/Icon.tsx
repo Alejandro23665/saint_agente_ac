@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   AtSign,
   BarChart3,
+  Bell,
   BookOpen,
   Briefcase,
   Building2,
@@ -22,6 +23,7 @@ import {
   Filter,
   Globe,
   HeartPulse,
+  HelpCircle,
   Home,
   Inbox,
   Info,
@@ -37,9 +39,11 @@ import {
   Package,
   PanelLeft,
   PanelRight,
+  Paperclip,
   Pencil,
   Phone,
   Plus,
+  QrCode,
   RefreshCw,
   Scissors,
   Search,
@@ -48,6 +52,7 @@ import {
   Shield,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Store,
   Trash2,
   Upload,
@@ -55,6 +60,7 @@ import {
   UserCheck,
   Users,
   Utensils,
+  Wand2,
   Workflow,
   X,
 } from "lucide-react";
@@ -127,6 +133,13 @@ const ICONS: Record<string, LucideIcon> = {
   briefcase: Briefcase,
   scissors: Scissors,
   heartPulse: HeartPulse,
+  // Copilot / Chatbot
+  sparkles: Sparkles,
+  qr: QrCode,
+  wand: Wand2,
+  paperclip: Paperclip,
+  bell: Bell,
+  help: HelpCircle,
 };
 
 export type IconName = keyof typeof ICONS;

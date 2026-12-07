@@ -5,10 +5,7 @@ import type {
   AdminTenant,
   AdminTenantUpdateIn,
   AdminUser,
-  NewRegistrationLink,
-  RegistrationLink,
   ResetPasswordResult,
-  SubscriptionStatus,
 } from "./types";
 
 export const adminApi = {
@@ -22,12 +19,4 @@ export const adminApi = {
     api<AddSuperadminResult>("/admin/users/superadmin", { method: "POST", body }),
   setPlatformAdmin: (userId: string, is_platform_admin: boolean) =>
     api<void>(`/admin/users/${userId}/admin`, { method: "PATCH", body: { is_platform_admin } }),
-  links: () => api<RegistrationLink[]>("/admin/registration-links"),
-  create: (body: {
-    plan?: string | null;
-    initial_status?: SubscriptionStatus;
-    trial_days?: number | null;
-    expires_in_days?: number;
-  }) => api<NewRegistrationLink>("/admin/registration-links", { method: "POST", body }),
-  revoke: (id: string) => api<void>(`/admin/registration-links/${id}`, { method: "DELETE" }),
 };

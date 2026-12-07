@@ -4,15 +4,31 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 
-from app.api.auth import Factory
-from app.api.registration import Admin
+from app.api.auth import Factory, current_claims
+from app.core.auth_tokens import AccessClaims
+from app.models import User
 from app.models.enums import SubscriptionStatus
-from app.services import admin, members
+from app.services import admin, auth, members
 
 router = APIRouter(prefix="/admin", tags=["superadmin"])
+
+NOT_ADMIN = "Solo el personal de Saint puede ver esto."
+
+
+async def current_platform_admin(
+    claims: Annotated[AccessClaims, Depends(current_claims)], factory: Factory
+) -> User:
+    """Dependencia de las rutas de admin: exige ser personal de la plataforma."""
+    user = await auth.get_active_user(claims.user_id, factory=factory)
+    if user is None or not user.is_platform_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, NOT_ADMIN)
+    return user
+
+
+Admin = Annotated[User, Depends(current_platform_admin)]
 
 
 class AdminTenantOut(BaseModel):
