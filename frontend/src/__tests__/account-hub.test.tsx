@@ -170,7 +170,8 @@ test("Agente muestra Personalidad, Contenido y Catálogo; el catálogo ofrece tr
   for (const mode of ["Catálogo en PDF", "Base de datos del cliente", "Crear el catálogo"]) {
     expect(await screen.findByRole("region", { name: mode })).toBeInTheDocument();
   }
-  // El PDF ya funciona: lleva a Contenido; las otras dos están por llegar.
+  // El PDF y el creador con chat ya funcionan; la base de datos del cliente sigue por llegar.
   expect(screen.getByRole("link", { name: "Subir el PDF" })).toHaveAttribute("href", "/agente/contenido");
-  expect(screen.getAllByText("Próximamente")).toHaveLength(2);
+  expect(screen.getByRole("link", { name: "Crear con chat" })).toHaveAttribute("href", "/agente/catalogo/crear");
+  expect(screen.getAllByText("Próximamente")).toHaveLength(1);
 });
