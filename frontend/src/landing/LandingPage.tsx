@@ -636,7 +636,7 @@ export function LandingPage() {
               height={52}
               style={{ background: "#ffffff", borderRadius: 999, padding: 6, objectFit: "contain" }}
             />
-            <h2>Deja que Saint Agente IA trabaje contigo</h2>
+            <h2>Deja que Sainti trabaje contigo</h2>
             <p>Automatiza la atención y los pedidos de tu negocio desde el primer día.</p>
             <div className="row" style={{ gap: 12, flexWrap: "wrap", justifyContent: "center", marginTop: 6 }}>
               <Link to="/registro" className="lp-btn lp-btn-white lp-btn-lg">
