@@ -96,6 +96,11 @@ class UploadIn(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_PANEL_CHARS + 10_000)
 
 
+class UploadUrlIn(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    title: str | None = Field(default=None, max_length=TITLE_MAX + 50)
+
+
 class UploadOut(SourceOut):
     already_loaded: bool  # el mismo texto ya estaba listo: no se hizo nada
 
@@ -219,6 +224,39 @@ async def upload_file(
             (title or "").strip() or name.rsplit(".", 1)[0][:TITLE_MAX],
             extracted.text,
             source_type=KnowledgeSourceType.FILE,
+            ip=client_ip(request),
+            factory=factory,
+        )
+    except files.FileError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    except ERRORS as exc:
+        raise _http_error(exc) from exc
+    if result.source.status == ProcessingStatus.PROCESSING:
+        await _process(queue, redis, member, result.source.id)
+    return UploadOut(**_fields(member, result.source), already_loaded=result.already_loaded)
+
+
+@router.post("/url", response_model=UploadOut, status_code=status.HTTP_202_ACCEPTED)
+async def upload_url(
+    body: UploadUrlIn,
+    member: CurrentMember,
+    factory: Factory,
+    request: Request,
+    queue: Queue,
+    redis: RedisDep,
+) -> UploadOut:
+    """Lee una página web pública, extrae su texto y sigue el camino de siempre."""
+    await enforce_rate_limit(
+        redis, scope="knowledge_upload", key=str(member.tenant_id), limit=20
+    )
+    try:
+        page_title, text = await files.fetch_url_text(body.url)
+        title = ((body.title or "").strip() or page_title or body.url.strip())[:TITLE_MAX]
+        result = await knowledge_panel.upload_text(
+            member,
+            title,
+            text,
+            source_type=KnowledgeSourceType.URL,
             ip=client_ip(request),
             factory=factory,
         )
