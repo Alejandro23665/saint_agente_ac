@@ -65,6 +65,10 @@ export function Knowledge() {
     return uploaded(await knowledgeApi.uploadFile(file, title));
   }
 
+  async function uploadUrl(url: string, title: string) {
+    return uploaded(await knowledgeApi.uploadUrl(url, title));
+  }
+
   async function retry(source: KnowledgeSource) {
     setRetrying(source.id);
     try {
@@ -85,7 +89,7 @@ export function Knowledge() {
       <div className="page-head page-head-row">
         <div>
           <h1>Contenido</h1>
-          <p>Los PDF, textos e imágenes que el agente usa para responder: horarios, productos, precios, políticas.</p>
+          <p>Los documentos, archivos, enlaces y textos que el agente usa para responder: horarios, productos, precios, políticas.</p>
         </div>
         {canEdit && (
           <Button icon="upload" onClick={() => setDialog({ kind: "upload" })} disabled={list.loading}>
@@ -196,7 +200,14 @@ export function Knowledge() {
         )
       )}
 
-      {dialog?.kind === "upload" && <UploadKnowledgeModal onUpload={upload} onUploadFile={uploadFile} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "upload" && (
+        <UploadKnowledgeModal
+          onUpload={upload}
+          onUploadFile={uploadFile}
+          onUploadUrl={uploadUrl}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === "view" && <KnowledgeDetail source={dialog.source} onClose={() => setDialog(null)} />}
       {dialog?.kind === "delete" && (
         <ConfirmDialog
