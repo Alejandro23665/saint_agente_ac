@@ -5,16 +5,17 @@ import { count } from "./format";
 
 export const MAX_FILE_BYTES = 1_000_000;
 const ALLOWED = /\.(txt|md|markdown)$/i;
-// PDF e imágenes no se leen aquí: viajan al servidor, que extrae el texto.
-export const SERVER_FILE = /\.(pdf|png|jpe?g|webp)$/i;
+// PDF, Word, Excel, CSV, JSON e imágenes no se leen aquí: viajan al servidor, que extrae el texto.
+export const SERVER_FILE = /\.(pdf|png|jpe?g|webp|docx|xlsx|csv|json)$/i;
+const IMAGE_FILE = /\.(png|jpe?g|webp)$/i;
 export const MAX_PDF_BYTES = 15 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-/** Revisa el tamaño de un PDF o imagen antes de subirlo. null si está bien. */
+/** Revisa el tamaño de un archivo antes de subirlo al servidor. null si está bien. */
 export function serverFileProblem(file: File): string | null {
-  const image = !/\.pdf$/i.test(file.name);
+  const image = IMAGE_FILE.test(file.name);
   if (image && file.size > MAX_IMAGE_BYTES) return "La imagen pesa más de 5 MB.";
-  if (!image && file.size > MAX_PDF_BYTES) return "El PDF pesa más de 15 MB.";
+  if (!image && file.size > MAX_PDF_BYTES) return "El archivo pesa más de 15 MB.";
   if (file.size === 0) return "El archivo está vacío.";
   return null;
 }
