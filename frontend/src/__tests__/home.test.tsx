@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
@@ -53,38 +53,16 @@ test("Inicio muestra los contadores de todas las conversaciones abiertas, sin to
       </SessionProvider>
     </MemoryRouter>,
   );
-  const stats = await screen.findByRole("region", { name: "Resumen de la bandeja" });
-  const open = await within(stats).findByRole("link", { name: /Conversaciones abiertas/ });
-  expect(open).toHaveTextContent("1250");
-  expect(within(stats).getByRole("link", { name: /Esperan respuesta/ })).toHaveTextContent("37");
-  expect(within(stats).getByRole("link", { name: /Las atiende una persona/ })).toHaveTextContent("4");
-  expect(within(stats).getByRole("link", { name: /Asignadas a mí/ })).toHaveTextContent("2");
+  const chatsLink = await screen.findByRole("link", { name: /Conversaciones/ });
+  await waitFor(() => expect(chatsLink).toHaveTextContent("1250 abiertas"));
+  expect(chatsLink).toHaveTextContent("37");
   expect(screen.queryByText("100+")).not.toBeInTheDocument();
   // Ya no se piden 100 conversaciones solo para contar.
   expect(urls.some((u) => u.includes("limit=100"))).toBe(false);
 });
 
-test("el menú lateral se puede ocultar y se recuerda", async () => {
-  fakeApi({ open: 1, waiting: 0, human: 0, mine: 0 });
-  const view = render(
-    <MemoryRouter initialEntries={["/"]}>
-      <SessionProvider>
-        <ToastProvider>
-          <App />
-        </ToastProvider>
-      </SessionProvider>
-    </MemoryRouter>,
-  );
-  const user = userEvent.setup();
-  const shell = (await screen.findAllByRole("navigation", { name: "Menú del panel" }))[0].closest(".shell")!;
-  expect(shell).toHaveAttribute("data-collapsed", "false");
-
-  await user.click(screen.getByRole("button", { name: "Ocultar el menú" }));
-  expect(shell).toHaveAttribute("data-collapsed", "true");
-  expect(localStorage.getItem("saint.sidebar")).toBe("hidden");
-
-  // Al volver a abrir el panel, sigue oculto.
-  view.unmount();
+test("el encabezado muestra la navegación y abre las notificaciones con sus accesos", async () => {
+  fakeApi({ open: 1, waiting: 3, human: 0, mine: 0 });
   render(
     <MemoryRouter initialEntries={["/"]}>
       <SessionProvider>
@@ -94,8 +72,18 @@ test("el menú lateral se puede ocultar y se recuerda", async () => {
       </SessionProvider>
     </MemoryRouter>,
   );
-  const again = (await screen.findAllByRole("navigation", { name: "Menú del panel" }))[0].closest(".shell")!;
-  expect(again).toHaveAttribute("data-collapsed", "true");
-  await user.click(screen.getByRole("button", { name: "Mostrar el menú" }));
-  expect(again).toHaveAttribute("data-collapsed", "false");
+  const user = userEvent.setup();
+  expect(await screen.findByRole("navigation", { name: "Navegación rápida" })).toBeInTheDocument();
+  expect(screen.getByText("Panadería Prueba")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: /Notificaciones/ }));
+  const popover = await screen.findByRole("region", { name: "Notificaciones" });
+  expect(within(popover).getByRole("link", { name: /3 conversaciones esperan respuesta/ })).toHaveAttribute(
+    "href",
+    "/bandeja",
+  );
+  expect(within(popover).getByRole("link", { name: /Conecta WhatsApp o Instagram/ })).toHaveAttribute(
+    "href",
+    "/cuenta/telefono",
+  );
 });
