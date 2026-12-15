@@ -159,7 +159,7 @@ export function SaintOnboarding() {
         ? [{ id: "go-wa", label: "Conectar WhatsApp", value: "__GO_WA__", icon: "phone" as const }]
         : []),
       ...(lower.includes("instagram")
-        ? [{ id: "go-ig", label: "Conectar Instagram", value: "__GO_IG__", icon: "instagram" as const }]
+        ? [{ id: "go-ig", label: "Conectar Instagram* (asistido)", value: "__GO_IG__", icon: "instagram" as const }]
         : []),
       { id: "go-panel", label: "Entrar a mi panel", value: "__GO_PANEL__", icon: "home" },
     ];
@@ -745,4 +745,4 @@ export function SaintOnboarding() {
       />
     </div>
   );
-}
+                              }
