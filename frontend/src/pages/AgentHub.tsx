@@ -52,7 +52,7 @@ export function AgentHub() {
               </StatusPill>
             );
           } else if (card.to === "/agente/catalogo") {
-            badge = <StatusPill tone="muted">PDF disponible</StatusPill>;
+            badge = <StatusPill tone="muted">PDF y chat activos</StatusPill>;
           }
 
           return (
@@ -117,6 +117,7 @@ const MODES: { icon: IconName; title: string; text: string; action?: { to: strin
     icon: "edit",
     title: "Crear el catálogo",
     text: "Para quien no tiene catálogo: crea y edita aquí los productos o servicios, con precio, existencias y descripción.",
+    action: { to: "/agente/catalogo/crear", label: "Crear con chat" },
   },
 ];
 
