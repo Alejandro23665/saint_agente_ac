@@ -52,7 +52,7 @@ export function AgentHub() {
               </StatusPill>
             );
           } else if (card.to === "/agente/catalogo") {
-            badge = <StatusPill tone="muted">PDF y chat activos</StatusPill>;
+            badge = <StatusPill tone="muted">3 modos activos</StatusPill>;
           }
 
           return (
@@ -112,6 +112,7 @@ const MODES: { icon: IconName; title: string; text: string; action?: { to: strin
     icon: "database",
     title: "Base de datos del cliente",
     text: "Conecta (solo lectura) la base de datos o el sistema del cliente para que el agente consulte productos, precios y existencias en vivo.",
+    action: { to: "/agente/catalogo/fuentes", label: "Conectar base de datos" },
   },
   {
     icon: "edit",
