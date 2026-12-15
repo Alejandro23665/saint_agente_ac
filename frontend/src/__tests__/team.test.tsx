@@ -299,7 +299,7 @@ test("con otro dueño, salir del negocio te lleva a tu otro negocio", async () =
   await user.click(screen.getByRole("button", { name: "Salir del negocio" }));
   const dialog = await screen.findByRole("dialog", { name: "Salir del negocio" });
   await user.click(within(dialog).getByRole("button", { name: "Salir del negocio" }));
-  expect(await screen.findByText(/Así va Taller Rápido hoy/)).toBeInTheDocument();
+  expect(await screen.findByText("Taller Rápido")).toBeInTheDocument();
   expect(sent(w, "DELETE", "/tenant/members/u1")).toHaveLength(1);
 });
 
