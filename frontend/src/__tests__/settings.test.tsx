@@ -122,18 +122,18 @@ test("el dueño cambia el nombre y la zona horaria del negocio", async () => {
   const business = await card("Negocio");
   const name = within(business).getByLabelText("Nombre del negocio");
   expect(name).toHaveValue("Panadería Prueba");
-  expect(within(business).getByRole("button", { name: "Guardar" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
   expect(within(business).getByText("panaderia-prueba")).toBeInTheDocument();
 
   await user.clear(name);
   await user.type(name, "Panadería Nueva");
   await user.selectOptions(within(business).getByLabelText("Zona horaria"), "America/Bogota");
-  await user.click(within(business).getByRole("button", { name: "Guardar" }));
+  await user.click(screen.getByRole("button", { name: "Guardar" }));
 
   await waitFor(() => expect(sent(w, "PATCH", "/tenant")).toHaveLength(1));
   expect(sent(w, "PATCH", "/tenant")[0].body).toEqual({ name: "Panadería Nueva", timezone: "America/Bogota" });
   // El menú se pone al día con el nombre nuevo.
-  expect(await screen.findByRole("button", { name: /Negocio: Panadería Nueva/ })).toBeInTheDocument();
+  expect(await screen.findByText("Panadería Nueva")).toBeInTheDocument();
   expect(toastText()).toContain("Ajustes guardados");
 });
 
@@ -162,7 +162,7 @@ test("cambiar mi nombre actualiza el menú", async () => {
   await user.click(within(account).getByRole("button", { name: "Guardar mi nombre" }));
   await waitFor(() => expect(sent(w, "PATCH", "/auth/me")).toHaveLength(1));
   expect(sent(w, "PATCH", "/auth/me")[0].body).toEqual({ full_name: "  Andre   Ríos " });
-  await waitFor(() => expect(screen.getAllByText("Andre Ríos").length).toBeGreaterThan(0));
+  expect(await screen.findByTitle("Andre Ríos · Perfil")).toBeInTheDocument();
   expect(within(account).getByLabelText("Correo")).toHaveAttribute("readonly");
 });
 
