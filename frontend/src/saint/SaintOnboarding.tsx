@@ -17,7 +17,7 @@ import { knowledgeApi } from "../api/knowledge";
 import { registrationApi } from "../api/register";
 import type { AgentTone } from "../api/types";
 import { useAuth } from "../auth/session";
-import { endSetup, saveSetupStep } from "../auth/setupProgress";
+import { endSetup, markPanelTourPending, saveSetupStep } from "../auth/setupProgress";
 import { AgentSimulator } from "../components/AgentSimulator";
 import { Icon } from "../components/Icon";
 import { errorText } from "../lib/useResource";
@@ -147,6 +147,7 @@ export function SaintOnboarding() {
   }
 
   function finishAndGo(path: string) {
+    if (session?.user?.id) markPanelTourPending(session.user.id);
     endSetup();
     navigate(path, { replace: true });
   }
@@ -745,4 +746,4 @@ export function SaintOnboarding() {
       />
     </div>
   );
-                              }
+        }
