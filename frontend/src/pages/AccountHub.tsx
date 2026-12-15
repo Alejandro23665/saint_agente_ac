@@ -29,7 +29,7 @@ const CARDS: { to: string; title: string; short: string; text: string; icon: Ico
   { to: "/cuenta/negocio", title: "Tu negocio", short: "Negocio", text: "Nombre, sector, descripción, ubicación y zona horaria.", icon: "building" },
   { to: "/cuenta/horario", title: "Horario y atención", short: "Horario", text: "Los días y horas en que atiendes y el mensaje fuera de horario.", icon: "clock" },
   { to: "/cuenta/telefono", title: "Configurar teléfono", short: "Teléfono", text: "Los números de WhatsApp conectados y cómo agregar otro.", icon: "phone" },
-  { to: "/cuenta/instagram", title: "Configurar Instagram", short: "Instagram", text: "La cuenta de Instagram del negocio y cómo conectarla.", icon: "instagram" },
+  { to: "/cuenta/instagram", title: "Configurar Instagram*", short: "Instagram*", text: "La cuenta de Instagram del negocio (configuración asistida por nuestro equipo).", icon: "instagram" },
 ];
 
 const EXTRA_CARDS: { to: string; title: string; text: string; icon: IconName }[] = [
@@ -314,9 +314,24 @@ export function AccountInstagram() {
   return (
     <main className="page">
       <div className="page-head">
-        <h1>Configurar Instagram</h1>
+        <h1>Configurar Instagram*</h1>
         <p>La cuenta de Instagram con la que tu agente atiende los mensajes directos.</p>
       </div>
+
+      <Alert kind="info" title="Acceso asistido por nuestro equipo">
+        * El acceso a Instagram es únicamente asistido por nuestro equipo (a diferencia de WhatsApp, que puedes conectar
+        con un simple código QR).
+        <span style={{ display: "block", marginTop: 8 }}>
+          <a
+            href={`https://wa.me/584124053593?text=${encodeURIComponent("Hola, necesito asistencia para conectar mi cuenta de Instagram a Sainti.")}`}
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-secondary btn-small"
+          >
+            Solicitar asistencia por WhatsApp
+          </a>
+        </span>
+      </Alert>
 
       {choosing && (
         <section className="card" aria-labelledby="ig-elegir">
