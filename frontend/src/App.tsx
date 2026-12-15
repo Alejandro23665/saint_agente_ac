@@ -20,6 +20,7 @@ import { Register } from "./pages/Register";
 import { Settings } from "./pages/Settings";
 import { Team } from "./pages/Team";
 import { Usage } from "./pages/Usage";
+import { CatalogChatBuilder } from "./saint/CatalogChatBuilder";
 import { SaintOnboarding } from "./saint/SaintOnboarding";
 import { SimpleHome } from "./simple/SimpleHome";
 
@@ -107,6 +108,7 @@ export function App() {
           <Route path="personalidad" element={<AgentPage />} />
           <Route path="contenido" element={<Knowledge />} />
           <Route path="catalogo" element={<AgentCatalog />} />
+          <Route path="catalogo/crear" element={<CatalogChatBuilder />} />
         </Route>
         <Route path="conocimiento" element={<Navigate to="/agente/contenido" replace />} />
         <Route path="equipo" element={<Team />} />
