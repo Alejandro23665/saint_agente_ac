@@ -91,8 +91,8 @@ export const HOURS_OPTIONS: QuickOption[] = [
 
 export const CHANNEL_OPTIONS: QuickOption[] = [
   { id: "ch-wa", label: "WhatsApp", value: "WhatsApp", icon: "phone" },
-  { id: "ch-ig", label: "Instagram", value: "Instagram", icon: "instagram" },
-  { id: "ch-both", label: "WhatsApp e Instagram", value: "WhatsApp e Instagram", icon: "sparkles" },
+  { id: "ch-ig", label: "Instagram*", value: "Instagram", icon: "instagram" },
+  { id: "ch-both", label: "WhatsApp e Instagram*", value: "WhatsApp e Instagram", icon: "sparkles" },
   { id: "ch-later", label: "Lo configuro después", value: "Por definir más adelante", icon: "clock" },
 ];
 
@@ -397,7 +397,8 @@ export function questionFor(field: SaintField, profile: SaintProfile): {
       };
     case "channels":
       return {
-        text: "¿Por qué canales digitales quieres atender con tu agente de IA?",
+        text:
+          "¿Por qué canales digitales quieres atender con tu agente de IA?\n\n* El acceso a Instagram es únicamente asistido por nuestro equipo (a diferencia de WhatsApp, que puedes conectar directamente con un código QR).",
         options: CHANNEL_OPTIONS,
       };
     case "confirm": {
@@ -479,4 +480,3 @@ export async function geocodeLocation(profile: SaintProfile): Promise<{
     timezone: known?.timezone || profile.timezone || "America/Caracas",
   };
 }
-
