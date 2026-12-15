@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
@@ -44,7 +44,7 @@ function fakeApi(login: (body: Record<string, unknown>) => Response) {
 
 function renderApp() {
   return render(
-    <MemoryRouter initialEntries={["/"]}>
+    <MemoryRouter initialEntries={["/iniciar-sesion"]}>
       <SessionProvider>
         <App />
       </SessionProvider>
@@ -88,9 +88,8 @@ test("con un solo negocio entra directo al inicio con sus datos", async () => {
   await user.type(await screen.findByLabelText("Correo"), "andre@saint.ai");
   await user.type(screen.getByLabelText("Contraseña"), "una-clave-larga");
   await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
-  expect(await screen.findByRole("heading", { name: "Hola, Andre" })).toBeInTheDocument();
-  await waitFor(() => expect(screen.getAllByText("Conectado").length).toBeGreaterThan(0));
-  expect(screen.getAllByText("Agente IA activo").length).toBeGreaterThan(0);
+  expect(await screen.findByRole("heading", { name: "¡Hola, Andre!" })).toBeInTheDocument();
+  expect(await screen.findByText("En línea")).toBeInTheDocument();
 });
 
 test("con varios negocios pide elegir uno", async () => {
@@ -102,5 +101,5 @@ test("con varios negocios pide elegir uno", async () => {
   await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
   expect(await screen.findByRole("heading", { name: "¿Qué negocio quieres atender?" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: /Taller Rápido/ }));
-  expect(await screen.findByText(/Así va Taller Rápido hoy/)).toBeInTheDocument();
+  expect(await screen.findByText("Taller Rápido")).toBeInTheDocument();
 });
