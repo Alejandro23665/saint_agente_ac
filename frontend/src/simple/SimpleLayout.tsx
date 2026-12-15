@@ -68,7 +68,7 @@ export function SimpleLayout() {
             )}
           </div>
 
-          <div className="simple-header-actions">
+          <div className="simple-header-actions" data-tour="header">
             {session.user.is_platform_admin && (
               <Link to="/admin" className="simple-mode-pill" title="Panel Superadmin" style={{ textDecoration: "none" }}>
                 <Icon name="shield" size={15} />
