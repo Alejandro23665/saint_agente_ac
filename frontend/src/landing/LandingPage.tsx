@@ -16,7 +16,7 @@ import {
   HOW_STEPS,
   INITIAL_DEMO_ORDERS,
   ORDER_FLOW_PILLS,
-  PLAN_CARDS,
+  PRICING_PLANS,
   USE_CASES,
 } from "./landingData";
 import type { DemoOrder } from "./landingData";
@@ -66,6 +66,7 @@ export function LandingPage() {
   const [activeCaseId, setActiveCaseId] = useState(USE_CASES[0].id);
   const activeCase = USE_CASES.find((c) => c.id === activeCaseId) ?? USE_CASES[0];
   const [openFaq, setOpenFaq] = useState<number>(0);
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("annual");
 
   const pendingCount = orders.filter((o) => o.status === "Pago por verificar" || o.status === "Confirmado").length;
   const doneCount = orders.filter((o) => o.status === "Completado").length;
@@ -561,33 +562,111 @@ export function LandingPage() {
       <section id="contacto" className="lp-section lp-section-white">
         <div className="lp-container" style={{ textAlign: "center" }}>
           <div className="lp-section-head" style={{ textAlign: "center" }}>
-            <h2>Un plan sin letra pequeña</h2>
+            <h2>Planes claros para tu negocio</h2>
             <p style={{ marginInline: "auto" }}>
-              Contáctanos para comprar Saint Agente IA. Pagas lo que consumes y se adapta a tu negocio.
+              Elige el plan según los canales y el volumen que necesitas. Ahorra 20% con facturación anual.
             </p>
           </div>
 
-          <div className="lp-plan-grid" style={{ textAlign: "left" }}>
-            {PLAN_CARDS.map((card) => (
-              <article key={card.title} className="lp-step-card">
-                <span className="lp-icon-box" style={{ marginBottom: "0.9rem" }}>
-                  <Icon name={card.icon} size={18} />
-                </span>
-                <h3>{card.title}</h3>
-                <p>{card.desc}</p>
-              </article>
-            ))}
+          <div className="lp-pills lp-billing-toggle" role="tablist" aria-label="Ciclo de facturación">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={billingCycle === "monthly"}
+              className={`lp-pill-btn${billingCycle === "monthly" ? " active" : ""}`}
+              onClick={() => setBillingCycle("monthly")}
+            >
+              Mensual
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={billingCycle === "annual"}
+              className={`lp-pill-btn${billingCycle === "annual" ? " active" : ""}`}
+              onClick={() => setBillingCycle("annual")}
+            >
+              Anual
+              <span className="lp-save-pill">-20%</span>
+            </button>
+          </div>
+
+          <div className="lp-pricing-grid">
+            {PRICING_PLANS.map((plan) => {
+              const isAnnual = billingCycle === "annual";
+              const displayPrice = isAnnual ? plan.annualMonthlyPrice : plan.monthlyPrice;
+              const waText = isAnnual
+                ? `Hola, me interesa el ${plan.name} en modalidad anual ($${plan.annualTotal}/año) de Sainti.`
+                : `Hola, me interesa el ${plan.name} en modalidad mensual ($${plan.monthlyPrice}/mes) de Sainti.`;
+              const waHref = `https://wa.me/584124053593?text=${encodeURIComponent(waText)}`;
+
+              return (
+                <article
+                  key={plan.id}
+                  className={`lp-pricing-card${plan.featured ? " featured" : ""}`}
+                >
+                  <div>
+                    <div className="lp-pricing-top">
+                      <h3>{plan.name}</h3>
+                      {plan.badge && <span className="lp-pricing-badge">{plan.badge}</span>}
+                    </div>
+                    <p className="lp-pricing-tagline" style={{ marginTop: "0.45rem" }}>
+                      {plan.tagline}
+                    </p>
+                    <div className="lp-flow-pills" style={{ marginTop: "0.85rem" }}>
+                      {plan.channels.map((channel) => (
+                        <span key={channel} className="lp-flow-pill lp-flow-pill-light">
+                          {channel}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="lp-pricing-price-block">
+                    <div className="lp-pricing-price-row">
+                      {isAnnual && <span className="lp-pricing-strike">${plan.monthlyPrice}</span>}
+                      <span className="lp-pricing-amount">${displayPrice}</span>
+                      <span className="lp-pricing-period">/mes</span>
+                    </div>
+                    <p className="lp-pricing-billing-note">
+                      {isAnnual ? (
+                        <>
+                          Facturado ${plan.annualTotal.toLocaleString("en-US")}/año ·{" "}
+                          <span className="lp-pricing-savings">Ahorras ${plan.annualSavings}/año</span>
+                        </>
+                      ) : (
+                        "Facturación mensual · Cambia a anual y ahorra 20%"
+                      )}
+                    </p>
+                  </div>
+
+                  <ul className="lp-pricing-features">
+                    {plan.features.map((feat) => (
+                      <li key={feat}>
+                        <span className="lp-check-badge">
+                          <Icon name="check" size={12} />
+                        </span>
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="lp-pricing-footer">
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={`lp-btn ${plan.featured ? "lp-btn-primary" : "lp-btn-secondary"} lp-btn-lg`}
+                      style={{ width: "100%" }}
+                    >
+                      {plan.ctaLabel}
+                    </a>
+                  </div>
+                </article>
+              );
+            })}
           </div>
 
           <div className="row" style={{ justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
-            <a
-              href="https://wa.me/584124053593"
-              target="_blank"
-              rel="noreferrer"
-              className="lp-btn lp-btn-primary lp-btn-lg"
-            >
-              Contáctanos
-            </a>
             <Link to="/registro" className="lp-btn lp-btn-secondary lp-btn-lg">
               Crear cuenta gratis
             </Link>
@@ -691,4 +770,4 @@ export function LandingPage() {
       </footer>
     </div>
   );
-}
+                  }
