@@ -104,14 +104,9 @@ test("la cuenta se crea sin token y sigue con los pasos del negocio", async () =
     remember: true,
   });
 
-  // Paso 1: Tu negocio.
-  await screen.findByRole("heading", { name: "Tu negocio" });
-  await user.type(screen.getByLabelText("Nombre comercial"), "Sabor de Casa");
-  await user.click(screen.getByRole("button", { name: "Guardar y continuar" }));
-
-  await waitFor(() => expect(w.calls.some((c) => c.url === "/registration/business")).toBe(true));
-  const business = w.calls.find((c) => c.url === "/registration/business")!;
-  expect(business.body).toMatchObject({ business_name: "Sabor de Casa" });
+  // Paso 1: Entra al chat de configuración inicial con Saint Agent.
+  expect((await screen.findAllByText(/¿Cómo se llama tu negocio\?/)).length).toBeGreaterThan(0);
+  expect(screen.getByLabelText("Escribe tu respuesta")).toBeInTheDocument();
 });
 
 test("valida el correo y la contraseña antes de crear la cuenta", async () => {
