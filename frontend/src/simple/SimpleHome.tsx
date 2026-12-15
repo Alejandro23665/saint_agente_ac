@@ -5,15 +5,17 @@
  * visual de Saint: bienvenida personalizada, estado real del asistente, 6 acciones
  * rápidas circulares y barra "¿Necesitas algo más? · Pregúntale a Saint...".
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth/session";
+import { completePanelTour, hasPendingPanelTour } from "../auth/setupProgress";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { useDashboard, useInboxCounts } from "../layout/dashboard";
+import { PanelTour } from "./PanelTour";
 
 interface AskReply {
   text: string;
@@ -37,6 +39,13 @@ export function SimpleHome() {
   const [reply, setReply] = useState<AskReply | null>(null);
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  useEffect(() => {
+    if (session?.user?.id && hasPendingPanelTour(session.user.id)) {
+      setTourOpen(true);
+    }
+  }, [session?.user?.id]);
 
   const firstName = session?.user.full_name?.split(" ")[0] || "bienvenido";
   const openCount = counts?.open ?? 0;
@@ -195,7 +204,7 @@ export function SimpleHome() {
       </section>
 
       {/* Estado real del asistente */}
-      <Link to={assistantStatus.to} className="simple-status-card" aria-label="Estado de tu asistente">
+      <Link to={assistantStatus.to} className="simple-status-card" aria-label="Estado de tu asistente" data-tour="status">
         <div className="simple-status-left">
           <span className="simple-status-avatar" aria-hidden="true">
             <img src="/favicon.png" alt="" />
@@ -252,7 +261,7 @@ export function SimpleHome() {
       {/* Acciones rápidas circulares */}
       <section aria-label="Acciones rápidas">
         <h2 className="simple-section-title">Acciones rápidas</h2>
-        <div className="simple-actions-grid">
+        <div className="simple-actions-grid" data-tour="actions">
           <Link to="/bandeja" className="simple-action">
             <span className="simple-circle simple-circle-blue">
               <Icon name="chat" size={26} />
@@ -305,7 +314,7 @@ export function SimpleHome() {
       </section>
 
       {/* Interacción con Saint */}
-      <section className="simple-ask-box" aria-label="Pregúntale a Saint">
+      <section className="simple-ask-box" aria-label="Pregúntale a Saint" data-tour="ask">
         <div className="simple-ask-head">
           <h2>¿Necesitas algo más?</h2>
         </div>
@@ -413,6 +422,13 @@ export function SimpleHome() {
           </div>
         </Modal>
       )}
+      <PanelTour
+        open={tourOpen}
+        onClose={() => {
+          completePanelTour();
+          setTourOpen(false);
+        }}
+      />
     </main>
   );
 }
