@@ -330,21 +330,60 @@ export const USE_CASES: UseCaseItem[] = [
   },
 ];
 
-export const PLAN_CARDS = [
+export interface PricingPlan {
+  id: "base" | "pro";
+  name: string;
+  badge?: string;
+  tagline: string;
+  monthlyPrice: number;
+  annualMonthlyPrice: number;
+  annualTotal: number;
+  annualSavings: number;
+  channels: string[];
+  features: string[];
+  featured: boolean;
+  ctaLabel: string;
+}
+
+export const PRICING_PLANS: PricingPlan[] = [
   {
-    icon: "activity" as IconName,
-    title: "Pagas lo que consumes",
-    desc: "Sin tarifas fijas: solo pagas por el uso real de tu agente.",
+    id: "base",
+    name: "Plan Base",
+    tagline: "Ideal para negocios que atienden y venden por WhatsApp e Instagram.",
+    monthlyPrice: 35,
+    annualMonthlyPrice: 28,
+    annualTotal: 336,
+    annualSavings: 84,
+    channels: ["WhatsApp", "Instagram"],
+    features: [
+      "Canales incluidos: WhatsApp e Instagram",
+      "Cupo mensual de tokens IA para operación diaria",
+      "Atención automática 24/7 con tu catálogo y precios",
+      "Gestión de pedidos y verificación de pagos en panel",
+      "Acompañamiento inicial de configuración",
+    ],
+    featured: false,
+    ctaLabel: "Elegir Plan Base",
   },
   {
-    icon: "sliders" as IconName,
-    title: "Se adapta a tu negocio",
-    desc: "Te ayudamos a configurarlo según lo que vendes y cómo atiendes.",
-  },
-  {
-    icon: "checkCircle" as IconName,
-    title: "Sin letra pequeña",
-    desc: "Te explicamos todo antes de empezar, sin sorpresas.",
+    id: "pro",
+    name: "Plan Pro",
+    badge: "Más completo",
+    tagline: "Para operaciones de mayor volumen con atención omnicanal completa.",
+    monthlyPrice: 195,
+    annualMonthlyPrice: 156,
+    annualTotal: 1872,
+    annualSavings: 468,
+    channels: ["WhatsApp", "Instagram", "Facebook", "TikTok"],
+    features: [
+      "Canales incluidos: WhatsApp, Instagram, Facebook y TikTok",
+      "Alta capacidad mensual de tokens IA para mayor volumen",
+      "Todo lo incluido en el Plan Base",
+      "Atención omnicanal centralizada en un solo panel",
+      "Soporte prioritario y optimización continua del agente",
+    ],
+    featured: true,
+    ctaLabel: "Elegir Plan Pro",
   },
 ];
 
@@ -359,7 +398,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: "¿Cuánto cuesta?",
-    a: "No hay planes fijos: pagas lo que consumes y el servicio se adapta a tu negocio. Contáctanos y te explicamos cómo funciona.",
+    a: "Tenemos dos planes: Plan Base por $35/mes (WhatsApp e Instagram) y Plan Pro por $195/mes (WhatsApp, Instagram, Facebook y TikTok, con mayor capacidad de tokens IA). Con el plan anual ahorras 20%: $28/mes en Base ($336/año) y $156/mes en Pro ($1,872/año).",
   },
   {
     q: "¿Cómo funciona el agente?",
