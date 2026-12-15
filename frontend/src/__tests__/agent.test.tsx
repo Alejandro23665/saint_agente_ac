@@ -136,115 +136,57 @@ afterEach(() => {
   localStorage.clear();
 });
 
-test("guardar nuevas instrucciones crea una versión y la muestra en el historial", async () => {
-  const w = world();
-  fakeApi("owner", w);
-  renderAgent();
-  const user = userEvent.setup();
-  const box = await screen.findByLabelText("Instrucciones");
-  expect(box).toHaveValue(LONG);
-  expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
-
-  await user.clear(box);
-  await user.type(box, "Responde siempre en español y con muy buen humor.");
-  expect(screen.getByText("Cambios sin guardar")).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Guardar" }));
-
-  await waitFor(() => expect(screen.getByText("Versión 2", { selector: ".pill" })).toBeInTheDocument());
-  expect(sent(w, "PATCH", "/agent")[0].body).toEqual({ instructions: "Responde siempre en español y con muy buen humor." });
-  const history = screen.getByRole("region", { name: "Historial de versiones" });
-  expect(await within(history).findByText("Versión 2")).toBeInTheDocument();
-  expect(within(history).getByText("Actual")).toBeInTheDocument();
-});
-
-test("instrucciones muy cortas no se pueden guardar", async () => {
+test("muestra la bienvenida conversacional y permite ver la configuración actual", async () => {
   fakeApi("owner", world());
   renderAgent();
   const user = userEvent.setup();
-  const box = await screen.findByLabelText("Instrucciones");
-  await user.clear(box);
-  await user.type(box, "Hola");
-  expect(screen.getByText(/Escribe al menos 20 caracteres/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+
+  expect(
+    await screen.findByRole("heading", { name: "¡Hola! Soy Saint Agent. ¿Configuramos tu agente?" }),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/Configurando · Asistente \(v1\)/)).toBeInTheDocument();
+
+  await user.click(screen.getAllByRole("button", { name: "Ver configuración actual" })[0]);
+  expect(
+    await screen.findByText(/Esta es la configuración actual de "Asistente" \(versión v1\)/),
+  ).toBeInTheDocument();
 });
 
-test("solo cambiar el nombre no crea una versión", async () => {
+test("cambiar el nombre conversacionalmente guarda el cambio en PATCH /agent", async () => {
   const w = world();
   fakeApi("owner", w);
   renderAgent();
   const user = userEvent.setup();
-  const name = await screen.findByLabelText("Nombre del agente");
-  await user.clear(name);
-  await user.type(name, "Sofía");
-  await user.click(screen.getByRole("button", { name: "Guardar" }));
+
+  await screen.findByRole("heading", { name: "¡Hola! Soy Saint Agent. ¿Configuramos tu agente?" });
+  await user.click(screen.getAllByRole("button", { name: "Cambiar nombre" })[0]);
+  expect(await screen.findByText(/¿Cómo quieres que se llame tu agente/)).toBeInTheDocument();
+
+  await user.type(screen.getByLabelText("Escribe qué quieres cambiar en tu agente"), "Sofía");
+  await user.click(screen.getByRole("button", { name: "Enviar mensaje" }));
+  expect(await screen.findByText(/¿Guardamos esta nueva versión\?/)).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Sí, guardar cambios" }));
   await waitFor(() => expect(sent(w, "PATCH", "/agent")).toHaveLength(1));
-  expect(sent(w, "PATCH", "/agent")[0].body).toEqual({ name: "Sofía" });
-  expect(w.agent.version).toBe(1);
+  expect(sent(w, "PATCH", "/agent")[0].body).toMatchObject({ name: "Sofía" });
+  expect(await screen.findByText(/Configurando · Sofía \(v1\)/)).toBeInTheDocument();
 });
 
-test("guardar tono, uso de emojis y reglas crea una nueva versión", async () => {
-  const w = world();
-  fakeApi("owner", w);
+test("un agente solo puede leer y probar: no muestra opciones de edición ni guarda cambios", async () => {
+  const w = world(false);
+  fakeApi("agent", w);
   renderAgent();
   const user = userEvent.setup();
-  await screen.findByLabelText("Nombre del agente");
-  await user.click(screen.getByRole("button", { name: /Formal y corporativo/ }));
-  await user.click(screen.getByRole("switch", { name: /Uso de emojis/ }));
-  await user.type(screen.getByLabelText("Reglas"), "No inventar precios.");
-  await user.type(screen.getByLabelText("Cuándo pasar a una persona"), "Cuando pida hablar con soporte.");
-  await user.click(screen.getByRole("button", { name: "Guardar" }));
 
-  await waitFor(() => expect(screen.getByText("Versión 2", { selector: ".pill" })).toBeInTheDocument());
-  expect(sent(w, "PATCH", "/agent")[0].body).toEqual({
-    tone: "formal",
-    use_emojis: true,
-    rules: "No inventar precios.",
-    handoff_instructions: "Cuando pida hablar con soporte.",
-  });
-});
+  await screen.findByRole("heading", { name: "¡Hola! Soy Saint Agent. ¿Configuramos tu agente?" });
+  expect(screen.getAllByRole("button", { name: "Ver configuración actual" }).length).toBeGreaterThan(0);
+  expect(screen.getAllByRole("button", { name: "Probar agente ahora" }).length).toBeGreaterThan(0);
+  expect(screen.queryByRole("button", { name: "Cambiar nombre" })).not.toBeInTheDocument();
 
-test("restablecer trae el texto de fábrica al cuadro sin guardarlo", async () => {
-  const w = world();
-  fakeApi("owner", w);
-  renderAgent();
-  const user = userEvent.setup();
-  const box = await screen.findByLabelText("Instrucciones");
-  await user.click(screen.getByRole("button", { name: "Restablecer las de fábrica" }));
-  await waitFor(() => expect(box).toHaveValue("Texto de fábrica del agente para Panadería Prueba."));
+  await user.type(screen.getByLabelText("Escribe qué quieres cambiar en tu agente"), "Cambia el nombre");
+  await user.click(screen.getByRole("button", { name: "Enviar mensaje" }));
+  expect(await screen.findByText(/Tu rol actual solo permite ver y probar el agente/)).toBeInTheDocument();
   expect(sent(w, "PATCH", "/agent")).toHaveLength(0);
-  await user.click(within(screen.getByRole("region", { name: "Instrucciones del agente" })).getByRole("button", { name: "Descartar cambios" }));
-  expect(box).toHaveValue(LONG);
-});
-
-test("un agente solo puede leer: ni guardar ni cambiar el horario", async () => {
-  fakeApi("agent", world(false));
-  renderAgent();
-  const box = await screen.findByLabelText("Instrucciones");
-  expect(box).toHaveAttribute("readonly");
-  expect(screen.queryByRole("button", { name: "Guardar" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /Volver a la versión/ })).not.toBeInTheDocument();
-  expect(screen.getAllByText("Solo lectura").length).toBeGreaterThan(0);
-});
-
-test("ver una versión anterior y volver a ella", async () => {
-  const w = world();
-  bump(w, "Segunda versión de las instrucciones del agente.");
-  fakeApi("owner", w);
-  renderAgent();
-  const user = userEvent.setup();
-  const history = await screen.findByRole("region", { name: "Historial de versiones" });
-  await within(history).findByText("Versión 2");
-
-  await user.click(within(history).getByRole("button", { name: "Ver la versión 1" }));
-  const view = await screen.findByRole("dialog", { name: "Versión 1" });
-  expect(within(view).getByText(LONG)).toBeInTheDocument();
-  await user.click(within(view).getByRole("button", { name: "Volver a esta versión" }));
-
-  const confirm = await screen.findByRole("dialog", { name: "Volver a la versión 1" });
-  await user.click(within(confirm).getByRole("button", { name: "Volver a esta versión" }));
-  await waitFor(() => expect(sent(w, "POST", "/agent/versions/1/restore")).toHaveLength(1));
-  await waitFor(() => expect(screen.getByLabelText("Instrucciones")).toHaveValue(LONG));
-  expect(await within(history).findByText("Versión 3")).toBeInTheDocument();
 });
 
 // --- Horario ---
