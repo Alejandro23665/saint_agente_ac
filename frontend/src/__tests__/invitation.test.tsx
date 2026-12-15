@@ -100,7 +100,7 @@ test("sin cuenta: crea la cuenta y entra al negocio", async () => {
   await user.clear(screen.getByLabelText("Repite la contraseña"));
   await user.type(screen.getByLabelText("Repite la contraseña"), "una-clave-larga");
   await user.click(screen.getByRole("button", { name: "Crear mi cuenta y entrar" }));
-  expect(await screen.findByRole("heading", { name: "Hola, Ana" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "¡Hola, Ana!" })).toBeInTheDocument();
 });
 
 test("con cuenta: pide su contraseña y avisa si no es correcta", async () => {
@@ -125,7 +125,7 @@ test("con cuenta: pide su contraseña y avisa si no es correcta", async () => {
   await user.clear(screen.getByLabelText("Tu contraseña"));
   await user.type(screen.getByLabelText("Tu contraseña"), "la-buena-clave");
   await user.click(screen.getByRole("button", { name: "Aceptar y entrar" }));
-  expect(await screen.findByRole("heading", { name: "Hola, Ana" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "¡Hola, Ana!" })).toBeInTheDocument();
 });
 
 test("una invitación vencida o usada lo explica", async () => {
