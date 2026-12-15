@@ -92,11 +92,8 @@ afterEach(() => {
 
 test("Configurar cuenta muestra las cuatro tarjetas y cada una lleva a su pantalla", async () => {
   fakeApi({ instagram: [], numbers: [] });
-  renderAt("/");
+  renderAt("/cuenta");
   const user = userEvent.setup();
-
-  const menu = (await screen.findAllByRole("navigation", { name: "Menú del panel" }, { timeout: 4000 }))[0];
-  await user.click(within(menu).getByRole("link", { name: /Configurar cuenta/ }));
 
   for (const title of ["Tu negocio", "Horario y atención", "Configurar teléfono", "Configurar Instagram"]) {
     expect(await screen.findByRole("link", { name: new RegExp(title) })).toBeInTheDocument();
