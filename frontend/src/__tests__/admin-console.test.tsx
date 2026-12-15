@@ -167,10 +167,10 @@ test("el cliente con Demo vencida ve el banner de aviso en el panel", async () =
     </MemoryRouter>,
   );
 
-  expect(await screen.findByText(/Tu periodo de prueba gratuita terminó/)).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Activar plan" })).toHaveAttribute(
+  expect(await screen.findByText(/El agente está pausado por estado de suscripción/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Estado de tu asistente/ })).toHaveAttribute(
     "href",
-    "https://wa.me/584120000000",
+    "/consumo",
   );
 });
 
