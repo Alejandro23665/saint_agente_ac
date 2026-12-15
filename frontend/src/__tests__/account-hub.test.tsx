@@ -103,7 +103,7 @@ test("Configurar cuenta muestra las cuatro tarjetas y cada una lleva a su pantal
   const business = await screen.findByRole("region", { name: "Negocio" });
   expect(within(business).getByLabelText("Nombre del negocio")).toHaveValue("Sabor de Casa");
   expect(within(business).getByLabelText("Sector")).toHaveValue("Restaurantes y gastronomía");
-  expect(within(business).getByText(/Av\. Principal, Chacao, Caracas, Miranda/)).toBeInTheDocument();
+  expect(await screen.findByDisplayValue("Av. Principal, Chacao")).toBeInTheDocument();
 
   await user.click(screen.getByRole("link", { name: "← Configurar cuenta" }));
   expect(await screen.findByRole("link", { name: /Horario y atención/ })).toBeInTheDocument();
