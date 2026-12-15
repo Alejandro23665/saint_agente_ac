@@ -29,7 +29,7 @@ from app.core.config import get_settings
 from app.db.session import SessionFactory, tenant_session
 from app.integrations.embeddings import Embedder
 from app.integrations.llm import LLMClient, LLMError, LLMReply
-from app.models import Contact, Conversation, HandoffEvent, LLMRun, Message, Tenant
+from app.models import CatalogItem, Contact, Conversation, HandoffEvent, LLMRun, Message, Tenant
 from app.models.enums import (
     Channel,
     ContentType,
@@ -40,7 +40,7 @@ from app.models.enums import (
     MessageDirection,
     SenderType,
 )
-from app.services import agents, hours, knowledge, subscription, usage
+from app.services import agents, catalog, hours, knowledge, subscription, usage
 from app.services.outbound import queue_text
 
 logger = logging.getLogger(__name__)
@@ -163,6 +163,15 @@ async def answer_conversation(
         agent_emojis, agent_rules = agent.use_emojis, agent.rules
         agent_handoff = agents.handoff_instructions_of(agent.handoff_rules)
         business_context = agents.render_business_context(tenant)
+        catalog_items = list(
+            await session.scalars(
+                select(CatalogItem)
+                .where(CatalogItem.tenant_id == tenant_id)
+                .order_by(CatalogItem.is_active.desc(), CatalogItem.name.asc())
+                .limit(120)
+            )
+        )
+        catalog_context = catalog.render_catalog_context(catalog_items)
         tools = agents.build_tools(agent)
         history = await agents.build_history(session, conversation_id)
         # Lo que salga del negocio después de este momento hace inútil la respuesta.
@@ -189,6 +198,7 @@ async def answer_conversation(
         rules=agent_rules,
         handoff_instructions=agent_handoff,
         business_context=business_context,
+        catalog_context=catalog_context,
     )
     reply: LLMReply | None = None
     try:
