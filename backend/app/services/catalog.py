@@ -187,8 +187,8 @@ async def update_item(
         if "item_type" in fields and fields["item_type"] is not None:
             item.item_type = fields["item_type"]
 
-        next_price = fields["price"] if "price" in fields else item.price
-        next_stock = fields["stock"] if "stock" in fields else item.stock
+        next_price = fields.get("price", item.price)
+        next_stock = fields.get("stock", item.stock)
         _validate_numbers(next_price, next_stock)
 
         if "price" in fields:
