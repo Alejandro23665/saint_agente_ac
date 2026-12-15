@@ -48,3 +48,32 @@ export function endSetup() {
     /* nada que limpiar */
   }
 }
+
+const TOUR_KEY = "saint.panel_tour";
+
+export function markPanelTourPending(userId: string): void {
+  try {
+    window.localStorage.setItem(TOUR_KEY, JSON.stringify({ user: userId }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function hasPendingPanelTour(userId: string): boolean {
+  try {
+    const raw = window.localStorage.getItem(TOUR_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { user?: string };
+    return parsed.user === userId;
+  } catch {
+    return false;
+  }
+}
+
+export function completePanelTour(): void {
+  try {
+    window.localStorage.removeItem(TOUR_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
