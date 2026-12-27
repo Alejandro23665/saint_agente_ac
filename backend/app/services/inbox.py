@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Select, and_, func, or_, select, true, update
+from sqlalchemy import Select, Text, and_, case, func, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
@@ -37,12 +37,14 @@ from app.models import (
 )
 from app.models.enums import (
     Channel,
+    ContentType,
     ConversationMode,
     ConversationStatus,
     HandoffReason,
     MessageDirection,
     MessageStatus,
     SenderType,
+    TranscriptionStatus,
 )
 from app.services import audit
 from app.services.members import (
@@ -98,6 +100,8 @@ class MessageRow:
     status: MessageStatus
     error: str | None
     created_at: datetime
+    transcription_status: str
+    audio_available: bool
 
 
 def _waiting_reply():
@@ -307,6 +311,17 @@ async def list_messages(
                 Message.status,
                 Message.error,
                 Message.created_at,
+                case(
+                    (
+                        and_(
+                            Message.transcription_status == TranscriptionStatus.PENDING,
+                            Message.media_event_id.is_(None),
+                        ),
+                        TranscriptionStatus.NONE.value,
+                    ),
+                    else_=Message.transcription_status.cast(Text),
+                ),
+                func.coalesce(Message.audio_expires_at > func.now(), False),
             )
             .outerjoin(User, User.id == Message.sender_user_id)
             .where(Message.conversation_id == conversation_id)
@@ -318,6 +333,25 @@ async def list_messages(
         )
         page = [MessageRow(*row) for row in rows]
     return list(reversed(page))
+
+
+async def get_audio(
+    member: Member, conversation_id: uuid.UUID, message_id: uuid.UUID,
+    *, factory: Factory = SessionFactory,
+) -> tuple[bytes, str]:
+    async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        row = (await session.execute(
+            select(Message.audio_data, Message.audio_mime).where(
+                Message.id == message_id,
+                Message.conversation_id == conversation_id,
+                Message.content_type == ContentType.AUDIO,
+                Message.audio_expires_at > func.now(),
+                Message.audio_data.is_not(None),
+            )
+        )).one_or_none()
+        if row is None:
+            raise NotFoundError
+        return row.audio_data, row.audio_mime
 
 
 # --- Acciones ---

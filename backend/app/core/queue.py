@@ -14,6 +14,7 @@ PROCESS_WEBHOOK_EVENT = "process_webhook_event"
 SEND_OUTBOUND_MESSAGE = "send_outbound_message"
 REPLY_TO_CONVERSATION = "reply_to_conversation"
 EMBED_KNOWLEDGE_SOURCE = "embed_knowledge_source"
+PROCESS_MESSAGE_MEDIA = "process_message_media"
 
 
 def _ai_queue_name(pool: ArqRedis) -> str:
@@ -102,3 +103,13 @@ async def enqueue_knowledge(pool: ArqRedis, source_id: uuid.UUID, tenant_id: uui
         str(tenant_id),
         _queue_name=_ai_queue_name(pool),
     )
+
+
+async def enqueue_message_media(
+    pool: ArqRedis, message_id: uuid.UUID, tenant_id: uuid.UUID
+) -> bool:
+    job = await pool.enqueue_job(
+        PROCESS_MESSAGE_MEDIA, str(message_id), str(tenant_id),
+        _job_id=f"message-media:{message_id}", _queue_name=_ai_queue_name(pool),
+    )
+    return job is not None

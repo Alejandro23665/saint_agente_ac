@@ -337,6 +337,8 @@ export interface Message {
   content_type: string; // text | audio | image | video | document | sticker | location...
   text: string | null;
   transcript: string | null;
+  transcription_status?: "none" | "pending" | "processing" | "done" | "failed";
+  audio_available?: boolean;
   status: MessageStatus;
   error: string | null;
   created_at: string;

@@ -17,6 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.api.webhooks import get_queue, get_session_factory
 from app.core.config import get_settings
 from app.core.security import encrypt
+from app.db.session import tenant_session
+from app.integrations.inbound_media import OpenRouterMedia
 from app.integrations.instagram import SentMessage
 from app.main import create_app
 from app.models import ChannelInstance, Contact, Conversation, Message, WebhookEvent
@@ -30,7 +32,9 @@ from app.models.enums import (
     MessageDirection,
     MessageStatus,
     SenderType,
+    TranscriptionStatus,
 )
+from app.services import inbound_media
 from app.services import instagram as instagram_service
 from app.services.meta_ingest import parse_message
 from app.services.outbound import Senders, SendOutcome, send_queued_message
@@ -220,6 +224,49 @@ async def test_un_mensaje_llega_se_guarda_y_se_procesa(client, owner_engine, fac
     assert (
         message.direction is MessageDirection.INBOUND and message.sender_type is SenderType.CONTACT
     )
+
+
+async def test_una_imagen_de_meta_se_analiza_y_se_descarta_su_url(
+    client, owner_engine, factory, monkeypatch
+) -> None:
+    tenant, _, ig = await instagram_account(owner_engine)
+    url = "https://static.cdninstagram.com/asset?token=simulado"
+    item = messaging(ig, "m-image", attachments=[{"type": "image", "payload": {"url": url}}])
+    received = await post(client, {
+        "object": "instagram", "entry": [{"id": ig, "messaging": [item]}],
+    })
+    assert received.status_code == 200
+    [event] = await events(owner_engine, tenant.id)
+    result = await process_event(event.id, tenant.id, factory=factory)
+    assert result.media_message_id is not None
+
+    async def download(target, limit):
+        assert target == url and limit == 5 * 1024 * 1024
+        return b"\x89PNG\r\n\x1a\n" + bytes(20), "image/png", "foto.png"
+
+    async def notify(conversation_id):
+        assert conversation_id == result.reply_conversation_id
+
+    def vision(request):
+        assert request.url.path == "/api/v1/chat/completions"
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": "Una caja de té"}}],
+            "usage": {"prompt_tokens": 10},
+        })
+
+    monkeypatch.setattr(inbound_media, "download_meta", download)
+    ai = OpenRouterMedia("test", "whisper", "vision", transport=httpx.MockTransport(vision))
+    try:
+        await inbound_media.process_media(
+            result.media_message_id, tenant.id, None, ai, notify, factory=factory
+        )
+    finally:
+        await ai.aclose()
+    async with tenant_session(tenant.id, factory=factory) as session:
+        message = await session.get(Message, result.media_message_id)
+        assert message.transcription_status == TranscriptionStatus.DONE
+        assert message.transcript == "Una caja de té"
+        assert "url" not in message.media
 
 
 async def test_el_eco_de_nuestro_bot_no_pasa_a_humano(client, owner_engine, factory) -> None:

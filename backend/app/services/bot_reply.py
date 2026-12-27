@@ -39,8 +39,9 @@ from app.models.enums import (
     LLMRunStatus,
     MessageDirection,
     SenderType,
+    TranscriptionStatus,
 )
-from app.services import agents, hours, knowledge, subscription, usage
+from app.services import agents, hours, inbound_media, knowledge, subscription, usage
 from app.services.outbound import queue_text
 
 logger = logging.getLogger(__name__)
@@ -150,7 +151,38 @@ async def answer_conversation(
             await _mark_processed(session, pending_ids)
             logger.info("Conversación %s: fuera de horario", conversation_id)
             return ReplyResult(ReplyOutcome.AFTER_HOURS, reply_id)
+        if any(
+            message.media_event_id is not None
+            and message.transcription_status in inbound_media.BUSY
+            for message in fresh
+        ):
+            return ReplyResult(ReplyOutcome.WAIT, wait_seconds=inbound_media.REPLY_WAIT_SECONDS)
+        attachment_failed = any(
+            message.transcription_status == TranscriptionStatus.FAILED for message in fresh
+        )
+        receipt = any(
+            message.content_type == ContentType.IMAGE
+            and (message.transcript or "").lstrip().upper().startswith("COMPROBANTE:")
+            for message in fresh
+        )
+        if attachment_failed or receipt:
+            conversation.needs_followup = True
+            reply_text = (
+                "No pude leer uno de los archivos que enviaste. Reenvíalo o escribe aquí "
+                "la información para que podamos ayudarte."
+                if attachment_failed else
+                "Recibí la imagen del comprobante. El equipo debe verificar el pago."
+            )
+            reply_id = await queue_text(
+                session, conversation_id, reply_text, sender_type=SenderType.BOT
+            )
+            await _mark_processed(session, pending_ids)
+            return ReplyResult(ReplyOutcome.REPLIED, reply_id)
         if llm is None:
+            if any(message.transcription_status == TranscriptionStatus.DONE for message in fresh):
+                conversation.needs_followup = True
+                await _mark_processed(session, pending_ids)
+                return ReplyResult(ReplyOutcome.HANDOFF)
             reply_id = await queue_text(
                 session, conversation_id, echo_text(fresh), sender_type=SenderType.BOT
             )
@@ -172,7 +204,7 @@ async def answer_conversation(
             await _mark_processed(session, pending_ids)
             return ReplyResult(ReplyOutcome.NOTHING)
     # La pregunta para buscar en el conocimiento: lo que acaba de escribir el cliente.
-    question = "\n".join(agents.message_content(message) for message in fresh)
+    question = "\n".join(agents.message_content(message) for message in fresh)[-24_000:]
 
     # 2) Se busca el conocimiento del negocio (RAG) y la IA escribe la respuesta.
     try:

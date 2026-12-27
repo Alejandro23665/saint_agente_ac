@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { inboxApi } from "../api/inbox";
 import type { Message } from "../api/types";
 import { clock } from "../lib/format";
 import { groupByDay, messageBody, senderLabel } from "../lib/messages";
@@ -9,19 +10,68 @@ import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { Spinner } from "./Feedback";
 
-function Bubble({ message }: { message: Message }) {
+function VoiceNote({ conversationId, messageId }: { conversationId: string; messageId: string }) {
+  const [loading, setLoading] = useState(false);
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    if (!loading) return;
+    let active = true;
+    void inboxApi.audio(conversationId, messageId).then(
+      (blob) => {
+        if (!active) return;
+        setUrl(URL.createObjectURL(blob));
+        setLoading(false);
+      },
+      () => {
+        if (!active) return;
+        setError(true);
+        setLoading(false);
+      },
+    );
+    return () => { active = false; };
+  }, [conversationId, messageId, loading]);
+
+  useEffect(() => () => {
+    if (url) URL.revokeObjectURL(url);
+  }, [url]);
+
+  return url
+    ? <audio aria-label="Nota de voz" className="msg-audio" controls src={url} onError={() => { setUrl(null); setError(true); }} />
+    : (
+      <div className="msg-audio">
+        <Button small variant="secondary" busy={loading} onClick={() => { setError(false); setLoading(true); }}>
+          {error ? "Reintentar audio" : "Cargar nota de voz"}
+        </Button>
+        {error && <em className="msg-note" role="status">No pudimos cargar el audio</em>}
+      </div>
+    );
+}
+
+function Bubble({ message, conversationId }: { message: Message; conversationId: string }) {
   const outbound = message.direction === "outbound";
   const label = senderLabel(message);
   const body = messageBody(message);
   const status = outbound ? statusOf(MESSAGE_STATUS, message.status) : null;
   const kind = outbound ? `bubble-out bubble-${message.sender_type}` : "bubble-in";
+  const extracted = message.transcript && ["image", "document"].includes(message.content_type);
 
   return (
     <div className={outbound ? "msg msg-out" : "msg msg-in"}>
       {label && <span className="msg-label">{label}</span>}
       <div className={`bubble ${kind}`}>
         {body.media && <span className="msg-media">{body.media}</span>}
+        {message.content_type === "audio" && message.audio_available && (
+          <VoiceNote key={`${conversationId}/${message.id}`} conversationId={conversationId} messageId={message.id} />
+        )}
         {body.text && <p>{body.text}</p>}
+        {extracted && (
+          <details className="msg-extracted">
+            <summary>Ver contenido extraído</summary>
+            <p>{message.transcript}</p>
+          </details>
+        )}
         {body.note && <em className="msg-note">{body.note}</em>}
         {!body.media && !body.text && <em className="msg-note">Mensaje vacío</em>}
       </div>
@@ -44,7 +94,7 @@ function Bubble({ message }: { message: Message }) {
  * nuevo no te mueve: aparece un botón para bajar. Al cargar los anteriores, la pantalla
  * se queda en el mismo lugar.
  */
-export function MessageThread({ list }: { list: MessageList }) {
+export function MessageThread({ list, conversationId }: { list: MessageList; conversationId: string }) {
   const box = useRef<HTMLDivElement>(null);
   const stick = useRef(true); // ¿está leyendo lo último?
   const heightBefore = useRef<number | null>(null); // para no saltar al cargar anteriores
@@ -121,7 +171,7 @@ export function MessageThread({ list }: { list: MessageList }) {
               <section key={group.key} aria-label={group.label}>
                 <h3 className="day">{group.label}</h3>
                 {group.messages.map((m) => (
-                  <Bubble key={m.id} message={m} />
+                  <Bubble key={m.id} message={m} conversationId={conversationId} />
                 ))}
               </section>
             ))}

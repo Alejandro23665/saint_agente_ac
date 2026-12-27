@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, Text, UniqueConstraint, text
+from sqlalchemy import DateTime, ForeignKey, Index, LargeBinary, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -43,6 +43,26 @@ class Message(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
             "status",
             postgresql_where=text("status IN ('queued', 'sending')"),
         ),
+        Index(
+            "ix_messages_text_trgm", "text",
+            postgresql_using="gin", postgresql_ops={"text": "gin_trgm_ops"},
+            postgresql_where=text("text IS NOT NULL"),
+        ),
+        Index(
+            "ix_messages_transcript_trgm", "transcript",
+            postgresql_using="gin", postgresql_ops={"transcript": "gin_trgm_ops"},
+            postgresql_where=text("transcript IS NOT NULL"),
+        ),
+        Index(
+            "ix_messages_media_due", "media_due_at",
+            postgresql_where=text("media_event_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_messages_media_expiry", "audio_expires_at",
+            postgresql_where=text("audio_expires_at IS NOT NULL"),
+        ),
+        Index("ix_messages_media_event_id", "media_event_id",
+              postgresql_where=text("media_event_id IS NOT NULL")),
     )
 
     conversation_id: Mapped[uuid.UUID] = mapped_column(
@@ -70,6 +90,12 @@ class Message(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
         server_default=TranscriptionStatus.NONE.value,
     )
     media: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # {url R2, mime, tamaño}
+    media_event_id: Mapped[uuid.UUID | None]
+    media_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    media_attempts: Mapped[int] = mapped_column(server_default="0")
+    audio_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    audio_mime: Mapped[str | None] = mapped_column(Text)
+    audio_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[MessageStatus] = mapped_column(pg_enum(MessageStatus, "message_status"))
     error: Mapped[str | None] = mapped_column(Text)
     reply_to_external_id: Mapped[str | None] = mapped_column(Text)

@@ -18,12 +18,14 @@ from app.core.config import get_settings
 from app.main import create_app
 from app.models import Conversation, HandoffEvent, Message
 from app.models.enums import (
+    ContentType,
     ConversationMode,
     ConversationStatus,
     MembershipRole,
     MessageDirection,
     MessageStatus,
     SenderType,
+    TranscriptionStatus,
 )
 from tests.factories import create_contact, create_conversation, create_instance
 from tests.test_auth import SECRET, Person, bearer, create_user, login, new_tenant
@@ -142,6 +144,36 @@ async def test_bandeja_y_mensajes(client, owner_engine) -> None:
         headers=headers,
     )
     assert [m["text"] for m in earlier.json()] == ["Hola"]
+
+
+async def test_audio_es_privado_caduca_y_no_se_incluye_en_el_listado(client, owner_engine) -> None:
+    tenant, owner = await setup(owner_engine)
+    _, outsider = await setup(owner_engine)
+    conversation = await chat(owner_engine, tenant, ("Audio",))
+    async with AsyncSession(owner_engine) as s, s.begin():
+        message = await s.scalar(select(Message).where(Message.conversation_id == conversation.id))
+        message.content_type = ContentType.AUDIO
+        message.transcription_status = TranscriptionStatus.DONE
+        message.transcript = "Dos panes"
+        message.audio_data = b"OggS"
+        message.audio_mime = "audio/ogg"
+        message.audio_expires_at = datetime.now(UTC) + timedelta(days=1)
+        message_id = message.id
+
+    headers = await headers_for(client, owner)
+    base = f"/conversations/{conversation.id}/messages"
+    [entry] = (await client.get(base, headers=headers)).json()
+    assert entry["audio_available"] and entry["transcription_status"] == "done"
+    assert entry["transcript"] == "Dos panes" and "audio_data" not in entry
+    path = f"{base}/{message_id}/audio"
+    audio = await client.get(path, headers=headers)
+    assert audio.status_code == 200 and audio.content == b"OggS"
+    assert audio.headers["Cache-Control"] == "private, no-store"
+    assert (await client.get(path, headers=await headers_for(client, outsider))).status_code == 404
+    async with AsyncSession(owner_engine) as s, s.begin():
+        message = await s.get(Message, message_id)
+        message.audio_expires_at = datetime.now(UTC) - timedelta(days=1)
+    assert (await client.get(path, headers=headers)).status_code == 404
 
 
 async def test_contadores_de_inicio(client, owner_engine) -> None:

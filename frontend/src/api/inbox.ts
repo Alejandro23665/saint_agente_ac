@@ -1,5 +1,5 @@
 // Bandeja: /conversations (ver backend/app/api/conversations.py).
-import { api, query } from "./client";
+import { api, apiBlob, query } from "./client";
 import type { Conversation, ConversationFilters, Message } from "./types";
 
 export const inboxApi = {
@@ -8,6 +8,8 @@ export const inboxApi = {
   // El más viejo primero. Para ver anteriores: before = created_at del primero.
   messages: (id: string, before?: string, limit?: number) =>
     api<Message[]>(`/conversations/${id}/messages${query({ before, limit })}`),
+  audio: (id: string, messageId: string) =>
+    apiBlob(`/conversations/${id}/messages/${messageId}/audio`),
   // 202: queda en la cola de salida; el estado se ve después en los mensajes.
   reply: (id: string, text: string) =>
     api<{ message_id: string }>(`/conversations/${id}/messages`, { method: "POST", body: { text } }),

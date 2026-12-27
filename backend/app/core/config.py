@@ -87,6 +87,7 @@ class Settings(BaseSettings):
     embedding_model: str = "google/gemini-embedding-2"
     # Modelo con visión de OpenRouter: lee el texto y describe las imágenes que sube el negocio.
     vision_model: str = "google/gemini-3.5-flash"
+    transcription_model: str = "openai/whisper-1"
 
     # Precio del modelo de IA en dólares por millón de tokens, para estimar el costo en la
     # pantalla Consumo (bloque 6.10). Sin precios, el panel muestra los tokens y no el costo:

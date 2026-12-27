@@ -201,7 +201,7 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
               </div>
             )}
 
-            <MessageThread list={thread} />
+            <MessageThread list={thread} conversationId={c.id} />
 
             {open ? (
               <Composer botActive={c.mode === "bot"} onSend={send} />

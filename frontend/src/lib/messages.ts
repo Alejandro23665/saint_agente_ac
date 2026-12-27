@@ -81,16 +81,25 @@ export interface MessageBody {
   note: string | null; // aclaración en cursiva
 }
 
-/** Lo que se dibuja dentro de la burbuja. Saint todavía no muestra los archivos: se avisa. */
-export function messageBody(m: Pick<Message, "content_type" | "text" | "transcript">): MessageBody {
+/** Lo que se dibuja dentro de la burbuja. */
+export function messageBody(
+  m: Pick<Message, "content_type" | "text" | "transcript" | "transcription_status" | "audio_available">,
+): MessageBody {
   const text = m.text?.trim() || null;
   if (m.content_type === "text") return { media: null, text, note: null };
   const media = MEDIA[m.content_type] ?? "Archivo";
+  const processing = m.transcription_status;
+  if (processing === "pending") return { media, text, note: "Procesamiento pendiente" };
+  if (processing === "processing") return { media, text, note: "Procesando adjunto…" };
+  if (processing === "failed") return { media, text, note: "No pudimos leer el adjunto" };
+  if (m.transcript && (m.content_type === "image" || m.content_type === "document")) {
+    return { media, text, note: "Contenido extraído automáticamente" };
+  }
   if (m.content_type === "audio") {
     const transcript = m.transcript?.trim();
     return transcript
       ? { media, text: transcript, note: "Transcripción automática" }
-      : { media, text, note: "Todavía no se puede escuchar desde el panel" };
+      : { media, text, note: m.audio_available ? null : "Todavía no se puede escuchar desde el panel" };
   }
-  return { media, text, note: "El archivo se ve en el WhatsApp del negocio" };
+  return { media, text, note: "Archivo disponible en el canal de origen" };
 }

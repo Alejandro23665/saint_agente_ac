@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import ChannelInstance, Contact, Conversation, HandoffEvent, Message, WebhookEvent
 from app.models.enums import (
+    INBOUND_MEDIA_TYPES,
     Channel,
     ContentType,
     ConversationMode,
@@ -286,6 +287,11 @@ async def store_parsed(
         sender = SenderType.HUMAN_PHONE  # el dueño respondió desde su teléfono
     else:
         sender = SenderType.CONTACT
+    process_media = parsed.content_type in INBOUND_MEDIA_TYPES and not outbound
+    if instance.channel == Channel.INSTAGRAM and (parsed.media or {}).get("type") not in (
+        "audio", "image", "file",
+    ):
+        process_media = False
 
     # ON CONFLICT: si este mensaje ya estaba (por ejemplo, llegaron send.message y
     # messages.upsert del mismo envío), no se duplica.
@@ -303,9 +309,11 @@ async def store_parsed(
             text=parsed.text,
             transcription_status=(
                 TranscriptionStatus.PENDING
-                if parsed.content_type == ContentType.AUDIO and not outbound
+                if process_media
                 else TranscriptionStatus.NONE
             ),
+            media_event_id=event.id if process_media else None,
+            media_due_at=func.now() if process_media else None,
             media=parsed.media,
             status=MessageStatus.SENT if outbound else MessageStatus.RECEIVED,
             reply_to_external_id=parsed.reply_to,

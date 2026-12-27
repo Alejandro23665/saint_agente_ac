@@ -113,7 +113,11 @@ async def count_ai_replies(session: AsyncSession, tenant: Tenant) -> int:
     total = await session.scalar(
         select(func.count())
         .select_from(LLMRun)
-        .where(LLMRun.tenant_id == tenant.id, LLMRun.status == LLMRunStatus.OK)
+        .where(
+            LLMRun.tenant_id == tenant.id,
+            LLMRun.status == LLMRunStatus.OK,
+            LLMRun.purpose == "reply",
+        )
     )
     return int(total or 0)
 

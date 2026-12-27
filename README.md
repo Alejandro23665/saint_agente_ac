@@ -468,6 +468,9 @@ La persona invitada abre el enlace (vence a las 72 horas y sirve una sola vez):
 
 ## Bandeja de conversaciones
 
+Para procesamiento de adjuntos, reproducción de notas de voz y configuración del worker,
+consulta [Comprensión multimedia](FASE1_MULTIMEDIA.md).
+
 | Ruta | Qué hace |
 | --- | --- |
 | `GET /conversations` | La bandeja, la más reciente primero. Filtros: `status`, `mode`, `mine`, `number_id`, `q` (nombre o teléfono); página siguiente con `before` |

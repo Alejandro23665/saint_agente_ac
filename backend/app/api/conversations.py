@@ -27,7 +27,7 @@ from app.api.auth import Factory, client_ip, current_member, get_redis
 from app.api.webhooks import get_queue
 from app.core import events
 from app.core.queue import enqueue_outbound
-from app.models.enums import Channel, ConversationMode, ConversationStatus
+from app.models.enums import Channel, ConversationMode, ConversationStatus, TranscriptionStatus
 from app.services import inbox, members
 from app.services.members import Member
 
@@ -84,6 +84,8 @@ class MessageOut(BaseModel):
     content_type: str
     text: str | None
     transcript: str | None
+    transcription_status: TranscriptionStatus
+    audio_available: bool
     status: str
     error: str | None
     created_at: datetime
@@ -249,12 +251,28 @@ async def list_messages(
             content_type=str(m.content_type),
             text=m.text,
             transcript=m.transcript,
+            transcription_status=m.transcription_status,
+            audio_available=m.audio_available,
             status=m.status.value,
             error=m.error,
             created_at=m.created_at,
         )
         for m in rows
     ]
+
+
+@router.get("/{conversation_id}/messages/{message_id}/audio", response_class=Response)
+async def get_message_audio(
+    conversation_id: uuid.UUID, message_id: uuid.UUID, member: CurrentMember, factory: Factory
+) -> Response:
+    try:
+        data, mime = await inbox.get_audio(member, conversation_id, message_id, factory=factory)
+    except members.NotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "El audio no está disponible") from exc
+    return Response(
+        data, media_type=mime,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post(
