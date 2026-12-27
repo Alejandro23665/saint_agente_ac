@@ -1,0 +1,162 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: saint-agente
+    runtime: docker
+    region: virginia
+    plan: 0.5c-512mb
+    autoDeployTrigger: "off"
+    healthCheckPath: /health
+    preDeployCommand: python -m app.scripts.render_start migrate
+    dockerCommand: python -m app.scripts.render_start web
+    envVars:
+      - key: DATABASE_HOSTPORT
+        fromService:
+          type: pserv
+          name: saint-postgres
+          property: hostport
+      - key: APP_DB_PASSWORD
+        fromService:
+          type: pserv
+          name: saint-postgres
+          envVarKey: APP_DB_PASSWORD
+      - key: POSTGRES_PASSWORD
+        fromService:
+          type: pserv
+          name: saint-postgres
+          envVarKey: POSTGRES_PASSWORD
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: saint-redis
+          property: connectionString
+      - key: EVOLUTION_HOSTPORT
+        fromService:
+          type: pserv
+          name: saint-evolution
+          property: hostport
+      - fromGroup: saint-runtime
+      - fromGroup: saint-evolution-auth
+
+  - type: worker
+    name: saint-worker
+    runtime: docker
+    region: virginia
+    plan: 0.5c-512mb
+    autoDeployTrigger: "off"
+    rootDir: backend
+    dockerCommand: python -m app.scripts.render_start worker
+    envVars:
+      - key: SAINT_PUBLIC_URL
+        fromService:
+          type: web
+          name: saint-agente
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: DATABASE_HOSTPORT
+        fromService:
+          type: pserv
+          name: saint-postgres
+          property: hostport
+      - key: APP_DB_PASSWORD
+        fromService:
+          type: pserv
+          name: saint-postgres
+          envVarKey: APP_DB_PASSWORD
+      - key: POSTGRES_PASSWORD
+        fromService:
+          type: pserv
+          name: saint-postgres
+          envVarKey: POSTGRES_PASSWORD
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: saint-redis
+          property: connectionString
+      - key: EVOLUTION_HOSTPORT
+        fromService:
+          type: pserv
+          name: saint-evolution
+          property: hostport
+      - fromGroup: saint-runtime
+      - fromGroup: saint-evolution-auth
+
+  - type: pserv
+    name: saint-postgres
+    runtime: docker
+    region: virginia
+    plan: 0.5c-512mb
+    autoDeployTrigger: "off"
+    rootDir: docker/postgres
+    disk:
+      name: postgres
+      mountPath: /var/lib/postgresql/data
+      sizeGB: 2
+    envVars:
+      - key: PORT
+        value: "5432"
+      - key: PGDATA
+        value: /var/lib/postgresql/data/pgdata
+      - key: POSTGRES_USER
+        value: saint_owner
+      - key: POSTGRES_DB
+        value: saint
+      - key: APP_DB_USER
+        value: saint_app
+      - key: EVOLUTION_DB_USER
+        value: evolution
+      - key: POSTGRES_PASSWORD
+        generateValue: true
+      - key: APP_DB_PASSWORD
+        generateValue: true
+      - key: EVOLUTION_DB_PASSWORD
+        generateValue: true
+
+  - type: pserv
+    name: saint-evolution
+    runtime: docker
+    region: virginia
+    plan: 1c-2g
+    autoDeployTrigger: "off"
+    rootDir: docker/evolution
+    disk:
+      name: sessions
+      mountPath: /evolution/instances
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: DATABASE_HOSTPORT
+        fromService:
+          type: pserv
+          name: saint-postgres
+          property: hostport
+      - key: EVOLUTION_DB_PASSWORD
+        fromService:
+          type: pserv
+          name: saint-postgres
+          envVarKey: EVOLUTION_DB_PASSWORD
+      - key: CACHE_REDIS_URI
+        fromService:
+          type: keyvalue
+          name: saint-redis
+          property: connectionString
+      - fromGroup: saint-evolution-auth
+
+  - type: keyvalue
+    name: saint-redis
+    region: virginia
+    plan: 256mb
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+
+envVarGroups:
+  - name: saint-runtime
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: FERNET_KEY
+        generateValue: true
+  - name: saint-evolution-auth
+    envVars:
+      - key: EVOLUTION_API_KEY
+        generateValue: true

@@ -1,0 +1,39 @@
+FROM evoapicloud/evolution-api:v2.3.7
+
+ENV SERVER_TYPE=http \
+    SERVER_PORT=8080 \
+    SERVER_DISABLE_MANAGER=true \
+    SERVER_DISABLE_DOCS=true \
+    AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES=false \
+    DATABASE_ENABLED=true \
+    DATABASE_PROVIDER=postgresql \
+    DATABASE_CONNECTION_CLIENT_NAME=saint_evolution \
+    DATABASE_SAVE_DATA_INSTANCE=true \
+    DATABASE_SAVE_DATA_NEW_MESSAGE=true \
+    DATABASE_SAVE_MESSAGE_UPDATE=true \
+    DATABASE_SAVE_DATA_CONTACTS=true \
+    DATABASE_SAVE_DATA_CHATS=true \
+    DATABASE_SAVE_DATA_HISTORIC=false \
+    DATABASE_SAVE_DATA_LABELS=false \
+    CACHE_REDIS_ENABLED=true \
+    CACHE_REDIS_PREFIX_KEY=evolution \
+    CACHE_REDIS_SAVE_INSTANCES=true \
+    CACHE_LOCAL_ENABLED=false \
+    DEL_INSTANCE=false \
+    LANGUAGE=es \
+    CONFIG_SESSION_PHONE_CLIENT=Saint \
+    CONFIG_SESSION_PHONE_NAME=Chrome \
+    QRCODE_LIMIT=30 \
+    LOG_LEVEL=ERROR,WARN \
+    TELEMETRY_ENABLED=false \
+    WEBSOCKET_ENABLED=false \
+    RABBITMQ_ENABLED=false \
+    SQS_ENABLED=false \
+    PUSHER_ENABLED=false \
+    TYPEBOT_ENABLED=false \
+    CHATWOOT_ENABLED=false \
+    OPENAI_ENABLED=false \
+    DIFY_ENABLED=false
+
+COPY start.sh /usr/local/bin/saint-evolution
+ENTRYPOINT ["/bin/bash", "/usr/local/bin/saint-evolution"]
