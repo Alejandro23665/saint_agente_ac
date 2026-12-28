@@ -11,7 +11,7 @@ import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { ConversationPane } from "../components/ConversationPane";
 import { ConversationRow } from "../components/ConversationRow";
-import { ConversationTabs } from "../components/ConversationTabs";
+import { ConversationTabs, ConversationTools } from "../components/ConversationTabs";
 import { EmptyState, Spinner } from "../components/Feedback";
 import { SelectField, TextField } from "../components/Field";
 import { Icon } from "../components/Icon";
@@ -39,13 +39,17 @@ export function History() {
     if (wanted === (params.get("q")?.trim() ?? "")) return;
     const timer = window.setTimeout(() => setParam("q", wanted || null), 350);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, params]);
 
   const queryParam = params.get("q") ?? "";
   useEffect(() => {
     setSearch((current) => (current.trim() === queryParam.trim() ? current : queryParam));
   }, [queryParam]);
 
+  const filterCount = [
+    filters.q, filters.date_from, filters.date_to, filters.channel,
+    filters.status !== "all", params.get("msg") === "0",
+  ].filter(Boolean).length;
   const active = hasHistoryFilters(filters);
   const listLink = "/historial" + location.search;
   const rangeProblem =
@@ -60,75 +64,73 @@ export function History() {
   let lastDay = "";
 
   return (
-    <main className="inbox" data-detail={id ? "true" : "false"}>
+    <main className="inbox inbox-live" data-detail={id ? "true" : "false"}>
       <aside className="inbox-list" aria-label="Historial de conversaciones">
         <div className="inbox-filters">
           <h1>Conversaciones</h1>
-          <ConversationTabs />
-          <div className="search">
-            <Icon name="search" size={16} />
-            <input
-              type="search"
-              className="input"
-              placeholder="Buscar por nombre, teléfono o mensaje"
-              aria-label="Buscar en el historial"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          {search.trim() && (
-            <label className="check" htmlFor="en-mensajes">
+          <ConversationTools count={filterCount} clear={clear}>
+            <div className="search">
+              <Icon name="search" size={16} />
               <input
-                id="en-mensajes"
-                type="checkbox"
-                checked={params.get("msg") !== "0"}
-                onChange={(e) => setParam("msg", e.target.checked ? null : "0")}
+                type="search"
+                data-autofocus
+                className="input"
+                placeholder="Buscar por nombre, teléfono o mensaje"
+                aria-label="Buscar en el historial"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
               />
-              Buscar también dentro de los mensajes
-            </label>
-          )}
-          <div className="filter-row">
-            <TextField
-              label="Desde"
-              type="date"
-              value={params.get("from") ?? ""}
-              max={params.get("to") || undefined}
-              onChange={(e) => setParam("from", e.target.value || null)}
-            />
-            <TextField
-              label="Hasta"
-              type="date"
-              value={params.get("to") ?? ""}
-              min={params.get("from") || undefined}
-              onChange={(e) => setParam("to", e.target.value || null)}
-            />
-          </div>
-          {rangeProblem && (
-            <span className="field-error" role="alert">
-              {rangeProblem}
-            </span>
-          )}
-          <div className="filter-row">
-            <SelectField label="Canal" value={filters.channel ?? ""} onChange={(e) => setParam("channel", e.target.value || null)}>
-              <option value="">WhatsApp e Instagram</option>
-              <option value="whatsapp">WhatsApp</option>
-              <option value="instagram">Instagram</option>
-            </SelectField>
-            <SelectField
-              label="Estado"
-              value={filters.status === "all" ? "" : (filters.status ?? "")}
-              onChange={(e) => setParam("status", e.target.value || null)}
-            >
-              <option value="">Abiertas y cerradas</option>
-              <option value="open">Solo abiertas</option>
-              <option value="closed">Solo cerradas</option>
-            </SelectField>
-          </div>
-          {active && (
-            <Button variant="secondary" small onClick={clear}>
-              Quitar filtros
-            </Button>
-          )}
+            </div>
+            {search.trim() && (
+              <label className="check" htmlFor="en-mensajes">
+                <input
+                  id="en-mensajes"
+                  type="checkbox"
+                  checked={params.get("msg") !== "0"}
+                  onChange={(e) => setParam("msg", e.target.checked ? null : "0")}
+                />
+                Buscar también dentro de los mensajes
+              </label>
+            )}
+            <div className="filter-row">
+              <TextField
+                label="Desde"
+                type="date"
+                value={params.get("from") ?? ""}
+                max={params.get("to") || undefined}
+                onChange={(e) => setParam("from", e.target.value || null)}
+              />
+              <TextField
+                label="Hasta"
+                type="date"
+                value={params.get("to") ?? ""}
+                min={params.get("from") || undefined}
+                onChange={(e) => setParam("to", e.target.value || null)}
+              />
+            </div>
+            {rangeProblem && (
+              <span className="field-error" role="alert">
+                {rangeProblem}
+              </span>
+            )}
+            <div className="filter-row">
+              <SelectField label="Canal" value={filters.channel ?? ""} onChange={(e) => setParam("channel", e.target.value || null)}>
+                <option value="">WhatsApp e Instagram</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="instagram">Instagram</option>
+              </SelectField>
+              <SelectField
+                label="Estado"
+                value={filters.status === "all" ? "" : (filters.status ?? "")}
+                onChange={(e) => setParam("status", e.target.value || null)}
+              >
+                <option value="">Abiertas y cerradas</option>
+                <option value="open">Solo abiertas</option>
+                <option value="closed">Solo cerradas</option>
+              </SelectField>
+            </div>
+          </ConversationTools>
+          <ConversationTabs />
         </div>
 
         {list.error && (

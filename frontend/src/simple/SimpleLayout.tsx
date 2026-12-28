@@ -43,6 +43,7 @@ export function SimpleLayout() {
 
   if (!session?.active_tenant) return null;
 
+  const inInbox = /^\/(bandeja|historial)(\/|$)/.test(pathname);
   const isHome = pathname === "/" || pathname === "";
   const waiting = counts?.waiting ?? 0;
   const waConnected = Array.isArray(numbers) && numbers.some((n) => n.status === "open");
@@ -51,16 +52,22 @@ export function SimpleLayout() {
   const alertCount = waiting + (botPaused ? 1 : 0);
 
   return (
-    <div className="simple-shell" data-workspace={/^\/(bandeja|historial)(\/|$)/.test(pathname) ? "inbox" : undefined}>
+    <div className="simple-shell" data-workspace={inInbox ? "inbox" : undefined}>
       <header className="simple-header">
         <div className="simple-header-inner">
           <div className="simple-brand-group">
-            <Link to="/" aria-label="Inicio de Saint" style={{ textDecoration: "none" }}>
-              <Logo width={92} />
-            </Link>
+            {inInbox ? (
+              <Link to="/" className="pane-back" aria-label="Volver al inicio">
+                <Icon name="arrowLeft" size={16} /> Inicio
+              </Link>
+            ) : (
+              <Link to="/" aria-label="Inicio de Saint" style={{ textDecoration: "none" }}>
+                <Logo width={92} />
+              </Link>
+            )}
             <span className="simple-brand-divider" aria-hidden="true" />
             <span className="simple-biz-name">{session.active_tenant.name}</span>
-            {!isHome && (
+            {!isHome && !inInbox && (
               <Link to="/" className="simple-back-pill" aria-label="Volver al inicio">
                 <Icon name="arrowLeft" size={15} />
                 <span>Inicio</span>
