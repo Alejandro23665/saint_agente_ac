@@ -749,8 +749,11 @@
 }
 
 @media (max-width: 700px) {
-  .simple-shell[data-workspace="inbox"] .simple-outlet {
-    margin-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  /* Reservar la altura real de los cinco accesos, incluida el área segura. */
+  .simple-shell[data-workspace="inbox"] .simple-bottom-nav {
+    position: static;
+    flex: none;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
   .simple-header-inner {
