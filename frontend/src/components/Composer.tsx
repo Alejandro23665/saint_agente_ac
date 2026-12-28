@@ -5,6 +5,8 @@ import { LIMITS } from "../api/types";
 import { Button } from "./Button";
 
 interface Props {
+  suggestion?: string;
+  clearSuggestion?: () => void;
   // true: el agente IA está atendiendo; contestar lo aparta.
   botActive: boolean;
   onSend: (text: string) => Promise<void>;
@@ -14,7 +16,7 @@ interface Props {
  * Caja para contestar. Enter envía y Shift+Enter hace un salto de línea. Si el envío falla,
  * el texto se queda para poder reintentar.
  */
-export function Composer({ botActive, onSend }: Props) {
+export function Composer({ botActive, onSend, suggestion, clearSuggestion }: Props) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const clean = text.trim();
@@ -49,6 +51,24 @@ export function Composer({ botActive, onSend }: Props) {
         void send();
       }}
     >
+      {suggestion && (
+        <div className="draft-preview">
+          <strong>Borrador IA</strong>
+          <p>{suggestion}</p>
+          <Button
+            small
+            onClick={() => {
+              setText((old) => (old ? old + "\n" + suggestion : suggestion));
+              clearSuggestion?.();
+            }}
+          >
+            Insertar
+          </Button>
+          <Button small variant="ghost" onClick={clearSuggestion}>
+            Descartar
+          </Button>
+        </div>
+      )}
       {botActive && (
         <p className="composer-note">Al contestar tú, el agente IA deja de responder en esta conversación.</p>
       )}

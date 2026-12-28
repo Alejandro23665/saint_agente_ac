@@ -18,13 +18,14 @@ JavaScript del panel no puede leerla, así que un script malicioso no puede roba
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.webhooks import get_session_factory
@@ -516,3 +517,37 @@ async def accept_invitation(
     active = next((t for t in tenants if t.id == tenant_id), None)
     _set_refresh_cookie(response, session, body.remember)
     return await _session_out(session.user, tenants, active)
+
+class Appearance(BaseModel):
+    theme: Literal["saint", "graphite", "petrol", "night"] = "saint"
+    compact: bool = False
+    photo: str | None = Field(
+        default=None, max_length=90000, pattern=r"^data:image/jpeg;base64,/9j/[a-zA-Z0-9+/]+=*$"
+    )
+
+
+@router.get("/me/appearance")
+async def appearance(
+    claims: Annotated[AccessClaims, Depends(current_claims)], factory: Factory
+) -> Appearance:
+    async with factory() as session:
+        row = (await session.execute(
+            select(User.appearance).where(
+                User.id == claims.user_id, User.is_active, User.deleted_at.is_(None)
+            )
+        )).one_or_none()
+        if row is None:
+            raise HTTPException(401, SESSION_EXPIRED)
+        return Appearance.model_validate(row[0] or {})
+
+
+@router.put("/me/appearance")
+async def save_appearance(
+    body: Appearance, claims: Annotated[AccessClaims, Depends(current_claims)], factory: Factory
+) -> Appearance:
+    async with factory() as session, session.begin():
+        user = await session.get(User, claims.user_id, with_for_update=True)
+        if user is None or not user.is_active or user.deleted_at is not None:
+            raise HTTPException(401, SESSION_EXPIRED)
+        user.appearance = body.model_dump()
+    return body

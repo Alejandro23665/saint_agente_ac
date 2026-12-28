@@ -749,8 +749,11 @@
 }
 
 @media (max-width: 700px) {
-  .simple-shell[data-workspace="inbox"] .simple-outlet {
-    margin-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  /* Reservar la altura real de los cinco accesos, incluida el área segura. */
+  .simple-shell[data-workspace="inbox"] .simple-bottom-nav {
+    position: static;
+    flex: none;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
   .simple-header-inner {
@@ -833,11 +836,6 @@
 
 /* Tarjeta de pasos pendientes para activar el agente */
 .simple-checklist-card {
-  background: #ffffff;
-  border: 1px solid #e2ecf9;
-  border-radius: 22px;
-  padding: 20px 22px;
-  box-shadow: 0 6px 22px rgba(9, 43, 104, 0.04);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -851,23 +849,24 @@
   flex-wrap: wrap;
 }
 
-.simple-checklist-head h2 {
+.work-home .simple-checklist-head h2 {
   margin: 0;
   font-family: var(--font-title);
-  font-size: 1rem;
   color: var(--navy);
 }
 
 .simple-checklist-head p {
   margin: 3px 0 0;
   font-size: 0.85rem;
-  color: var(--muted);
+  color: var(--ink-secondary);
 }
 
 .simple-checklist-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
 }
 
 .simple-check-row {
@@ -875,30 +874,31 @@
   align-items: center;
   gap: 12px;
   padding: 11px 14px;
-  border-radius: 14px;
-  background: #f6f9fe;
-  border: 1px solid #e8f0fc;
+  background: var(--surface);
   text-decoration: none;
   color: var(--ink);
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .simple-check-row:hover {
-  background: #ecf3ff;
-  border-color: #c2dafd;
+  background: var(--surface-hover);
 }
 
-.simple-check-done {
-  background: #f8fafc;
-  border-color: #eef2f6;
-  opacity: 0.72;
+.simple-check-row:first-child {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.simple-check-row:last-child {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.simple-check-row + .simple-check-row {
+  border-top: 1px solid var(--line);
 }
 
 .simple-check-dot {
-  width: 26px;
-  height: 26px;
-  border-radius: 999px;
-  background: #e5f0ff;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--ice);
   color: var(--intense);
   display: inline-flex;
   align-items: center;
@@ -907,8 +907,8 @@
 }
 
 .simple-check-dot-done {
-  background: #dcfce7;
-  color: #15803d;
+  background: var(--success-bg);
+  color: var(--success);
 }
 
 .simple-check-copy {
@@ -926,16 +926,16 @@
 
 .simple-check-done .simple-check-copy strong {
   text-decoration: line-through;
-  color: var(--muted);
+  color: var(--ink-secondary);
 }
 
 .simple-check-copy small {
   font-size: 0.8rem;
-  color: var(--muted);
+  color: var(--ink-secondary);
 }
 
 .simple-check-arrow {
-  color: var(--muted);
+  color: var(--ink-secondary);
   flex-shrink: 0;
 }
 

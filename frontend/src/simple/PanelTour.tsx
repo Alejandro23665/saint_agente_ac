@@ -18,7 +18,7 @@ const TOUR_STEPS: TourStep[] = [
   {
     id: "welcome",
     icon: "sparkles",
-    title: "¡Bienvenido a tu panel de Sainti!",
+    title: "¡Bienvenido a tu panel de Saint!",
     description:
       "Te mostramos en menos de 1 minuto cómo está estructurado tu panel para que sepas exactamente para qué sirve cada sección.",
     tip: "Puedes omitir esta guía en cualquier momento si ya conoces el panel.",
@@ -27,9 +27,9 @@ const TOUR_STEPS: TourStep[] = [
     id: "status",
     target: "status",
     icon: "activity",
-    title: "Estado de tu agente en vivo",
+    title: "Canales y atención automática",
     description:
-      "Esta tarjeta te muestra si tu agente está en línea, en pausa o pendiente por conectar un canal. Al hacer clic vas directo a revisarlo o activarlo.",
+      "Consulta los canales conectados y revisa si la suscripción ha pausado la atención automática.",
   },
   {
     id: "actions",

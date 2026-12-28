@@ -1,4 +1,5 @@
 import {
+  Menu,
   Activity,
   AlertCircle,
   AlertTriangle,
@@ -77,6 +78,7 @@ const ICONS: Record<string, LucideIcon> = {
   inbox: Inbox,
   phone: Smartphone,
   phoneCall: Phone,
+  menu: Menu,
   bot: Workflow,
   sliders: SlidersHorizontal,
   book: BookOpen,

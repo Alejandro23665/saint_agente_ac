@@ -14,4 +14,4 @@ Permite que cada empresa organice prospectos y oportunidades en uno o más embud
 
 ## Migración
 
-`0022_sales_pipelines` (parte de `0021`) crea las 4 tablas con `ENABLE/FORCE ROW LEVEL SECURITY` y política `tenant_isolation`.
+`0023_sales_pipelines` (parte de `0022`) crea las 4 tablas con `ENABLE/FORCE ROW LEVEL SECURITY` y política `tenant_isolation`.

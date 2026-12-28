@@ -1,3 +1,4 @@
+import { AppearanceSettings } from "../simple/Workspace";
 import { teamApi } from "../api/team";
 import { AccountSettings } from "../components/AccountSettings";
 import { Alert } from "../components/Alert";
@@ -39,6 +40,7 @@ export function Settings() {
       )}
 
       <AccountSettings />
+      <AppearanceSettings />
     </main>
   );
 }

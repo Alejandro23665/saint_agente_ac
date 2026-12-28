@@ -11,6 +11,7 @@ export function filtersFromParams(params: URLSearchParams): ConversationFilters 
   return {
     status: params.get("status") === "closed" ? "closed" : "open",
     mode: mode === "bot" || mode === "human" ? (mode as ConversationMode) : undefined,
+    waiting: params.get("waiting") === "1" || undefined,
     mine: params.get("mine") === "1" || undefined,
     number_id: params.get("number") || undefined,
     channel: channelFrom(params.get("channel")),
@@ -71,7 +72,7 @@ export function dayLabel(value: string | null, now: Date = new Date()): string {
 /** ¿Hay algún filtro puesto aparte de "abiertas"? */
 export function hasActiveFilters(filters: ConversationFilters): boolean {
   return Boolean(
-    filters.status === "closed" || filters.mode || filters.mine || filters.number_id || filters.channel || filters.q,
+    filters.status === "closed" || filters.mode || filters.waiting || filters.mine || filters.number_id || filters.channel || filters.q,
   );
 }
 

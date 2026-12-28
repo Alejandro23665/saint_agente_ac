@@ -123,7 +123,9 @@ test("filtrar por quién atiende pide solo esas conversaciones", async () => {
   const urls = fakeApi([conv(1), conv(2, { mode: "human" }), conv(3)]);
   renderInbox();
   await screen.findByRole("link", { name: /Cliente 1/ });
-  await userEvent.setup().selectOptions(screen.getByLabelText("Quién atiende"), "human");
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Buscar y filtrar" }));
+  await user.selectOptions(screen.getByLabelText("Quién atiende"), "human");
   await waitFor(() => expect(screen.queryByRole("link", { name: /Cliente 1/ })).not.toBeInTheDocument());
   expect(screen.getByRole("link", { name: /Cliente 2/ })).toBeInTheDocument();
   expect(inboxCalls(urls).some((u) => u.includes("mode=human"))).toBe(true);
@@ -135,6 +137,7 @@ test("las cerradas están aparte", async () => {
   const user = userEvent.setup();
   await screen.findByRole("link", { name: /Cliente 1/ });
   expect(screen.queryByRole("link", { name: /Cliente 2/ })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Buscar y filtrar" }));
   await user.click(screen.getByRole("button", { name: "Cerradas" }));
   expect(await screen.findByRole("link", { name: /Cliente 2/ })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /Cliente 1/ })).not.toBeInTheDocument();
@@ -145,6 +148,7 @@ test("la búsqueda espera a que termines de escribir y se puede quitar", async (
   renderInbox();
   const user = userEvent.setup();
   await screen.findByRole("link", { name: /Ana López/ });
+  await user.click(screen.getByRole("button", { name: "Buscar y filtrar" }));
   await user.type(screen.getByLabelText("Buscar por nombre o teléfono"), "ana");
   await waitFor(() => expect(screen.queryByRole("link", { name: /Cliente 2/ })).not.toBeInTheDocument());
   // Una sola búsqueda con el texto completo, no una por letra.
@@ -155,8 +159,10 @@ test("la búsqueda espera a que termines de escribir y se puede quitar", async (
   await user.clear(screen.getByLabelText("Buscar por nombre o teléfono"));
   await user.type(screen.getByLabelText("Buscar por nombre o teléfono"), "zzz");
   expect(await screen.findByText("Ninguna conversación coincide")).toBeInTheDocument();
+  await user.keyboard("{Escape}");
   await user.click(screen.getByRole("button", { name: "Quitar filtros" }));
   expect(await screen.findByRole("link", { name: /Cliente 2/ })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Buscar y filtrar" }));
   expect(screen.getByLabelText("Buscar por nombre o teléfono")).toHaveValue("");
 });
 
