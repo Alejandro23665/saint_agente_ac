@@ -87,3 +87,39 @@ test("el encabezado muestra la navegación y abre las notificaciones con sus acc
     "/cuenta/telefono",
   );
 });
+
+test("Inicio sin conversaciones permite buscar y personalizar accesos con teclado", async () => {
+  fakeApi({ open: 0, waiting: 0, human: 0, mine: 0 });
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <SessionProvider>
+        <ToastProvider>
+          <App />
+        </ToastProvider>
+      </SessionProvider>
+    </MemoryRouter>,
+  );
+
+  const home = within(await screen.findByRole("main"));
+  expect(await home.findByRole("link", { name: /Conversaciones.*0 abiertas.*0 pendientes/ })).toHaveAttribute(
+    "href",
+    "/bandeja",
+  );
+  expect(home.getByText("Sin canales conectados")).toBeInTheDocument();
+  expect(home.getByText("Faltan 3 pasos")).toBeInTheDocument();
+
+  const search = home.getByRole("button", { name: /Qué necesitas hacer en Panadería Prueba/ });
+  search.focus();
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("dialog", { name: /Buscar o preguntarle a Saint/ })).toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  expect(search).toHaveFocus();
+
+  home.getByRole("button", { name: "Personalizar" }).focus();
+  await user.keyboard("{Enter}");
+  const pin = await screen.findByRole("checkbox", { name: "Control de calidad" });
+  pin.focus();
+  await user.keyboard(" {Escape}");
+  expect(home.getByRole("link", { name: "Control de calidad" })).toHaveAttribute("href", "/calidad");
+});

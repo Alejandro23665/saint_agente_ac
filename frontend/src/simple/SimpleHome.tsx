@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Headset, LayoutGrid } from "lucide-react";
 import { useSpace, readKey, remember } from "./Workspace";
 import { destinations } from "./destinations";
 import { useInboxList } from "../lib/useInboxList";
@@ -14,6 +15,27 @@ import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
 import { useDashboard, useInboxCounts } from "../layout/dashboard";
 import { PanelTour } from "./PanelTour";
+
+const shortcutIcons: Record<string, string> = {
+  clientes: "team",
+  catalogo: "layers",
+  horario: "calendar",
+  reglas: "sliders",
+  historial: "history",
+  personalidad: "user",
+  contenido: "book",
+  intenciones: "bot",
+  fuentes: "database",
+  crear: "plus",
+  calidad: "shield",
+  cuenta: "user",
+  negocio: "store",
+  whatsapp: "phoneCall",
+  instagram: "instagram",
+  equipo: "team",
+  ajustes: "settings",
+  consumo: "chart",
+};
 
 export function SimpleHome() {
   const navigate = useNavigate();
@@ -58,6 +80,7 @@ export function SimpleHome() {
   const setupTasks = [
     {
       id: "personality",
+      icon: "user",
       label: "Configurar personalidad de tu agente",
       sub: "Define nombre, tono y reglas conversando con Saint Agent",
       to: "/agente/personalidad",
@@ -65,6 +88,7 @@ export function SimpleHome() {
     },
     {
       id: "knowledge",
+      icon: "layers",
       label: "Subir conocimiento de tu negocio",
       sub: "PDF, foto del menú, lista de precios o texto clave",
       to: "/agente/contenido",
@@ -72,6 +96,7 @@ export function SimpleHome() {
     },
     {
       id: "channel",
+      icon: "link",
       label: "Conectar WhatsApp o Instagram",
       sub: "Vincula tu canal para que el agente atienda clientes en vivo",
       to: "/cuenta/telefono",
@@ -86,12 +111,15 @@ export function SimpleHome() {
 
   return (
     <main className="work-home">
-      <h1>¡Hola, {firstName}!</h1>
-      <button data-tour="ask" className="home-find" onClick={() => find()}>
-        <span>¿Qué necesitas hacer en {session?.active_tenant?.name}?</span>
-        <Icon name="chevronRight" />
-      </button>
-      <div className="work-links">
+      <header className="home-hero">
+        <div className="home-hero-art" aria-hidden="true" />
+        <h1>¡Hola, {firstName}!</h1>
+        <button data-tour="ask" className="home-find" onClick={() => find()}>
+          <span>¿Qué necesitas hacer en {session?.active_tenant?.name}?</span>
+          <Icon name="chevronRight" />
+        </button>
+      </header>
+      <div className="home-suggestions">
         <Link to="/bandeja?waiting=1">Ver pendientes</Link>
         <Link to="/agente/personalidad">Revisar mi agente</Link>
         <Link to="/agente/catalogo">Actualizar catálogo</Link>
@@ -138,26 +166,37 @@ export function SimpleHome() {
               ))}
           </Modal>
         )}
-        <div className="work-links">
-          <Link to="/bandeja">
-            Conversaciones{" "}
-            {counts && (
-              <small>
-                · {openCount} {openCount === 1 ? "abierta" : "abiertas"} · {waitingCount}{" "}
-                {waitingCount === 1 ? "pendiente" : "pendientes"}
-              </small>
-            )}
+        <div className="home-shortcuts">
+          <Link to="/bandeja" className="home-inbox">
+            <Icon name="chat" size={38} />
+            <span>
+              Conversaciones
+              {counts && (
+                <small>
+                  {openCount} {openCount === 1 ? "abierta" : "abiertas"} · {waitingCount}{" "}
+                  {waitingCount === 1 ? "pendiente" : "pendientes"}
+                </small>
+              )}
+            </span>
           </Link>
           {links.slice(0, 4).map(([key, label, to]) => (
             <Link key={key} to={to}>
+              {key === "agente" ? (
+                <Headset aria-hidden="true" size={26} strokeWidth={1.75} />
+              ) : (
+                <Icon name={shortcutIcons[key] ?? "panel"} size={26} />
+              )}
               {label}
             </Link>
           ))}
-          <button onClick={() => find()}>Ver todo</button>
+          <button onClick={() => find()}>
+            <LayoutGrid aria-hidden="true" size={26} strokeWidth={1.75} />
+            Ver todo
+          </button>
         </div>
       </section>
       <div className="work-status" data-tour="status">
-        <Link to="/cuenta">
+        <Link to="/cuenta" data-disconnected={!hasChannel && !!numbers && !!instagram}>
           {channelStatus || (numbers && instagram ? "Sin canales conectados" : "Revisar canales")}
         </Link>
         {!botAllowed && (
@@ -188,7 +227,7 @@ export function SimpleHome() {
                 className={task.done ? "simple-check-row simple-check-done" : "simple-check-row"}
               >
                 <span className={task.done ? "simple-check-dot simple-check-dot-done" : "simple-check-dot"}>
-                  {task.done ? <Icon name="check" size={14} /> : <Icon name="chevronRight" size={14} />}
+                  {task.done ? <Icon name="check" size={14} /> : <Icon name={task.icon} size={20} />}
                 </span>
                 <span className="simple-check-copy">
                   <strong>{task.label}</strong>
