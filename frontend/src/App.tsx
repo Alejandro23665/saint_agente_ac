@@ -10,6 +10,7 @@ import { AccountBusiness, AccountFrame, AccountHours, AccountHub, AccountInstagr
 import { AdminFrame, AdminTenants, AdminUsers } from "./pages/AdminConsole";
 import { AgentPage } from "./pages/Agent";
 import { AgentCatalog, AgentFrame, AgentHub } from "./pages/AgentHub";
+import { AgentIntents } from "./pages/AgentIntents";
 import { ChooseBusiness } from "./pages/ChooseBusiness";
 import { History } from "./pages/History";
 import { Inbox } from "./pages/Inbox";
@@ -107,6 +108,7 @@ export function App() {
           <Route path="personalidad" element={<AgentPage />} />
           <Route path="contenido" element={<Knowledge />} />
           <Route path="catalogo" element={<AgentCatalog />} />
+          <Route path="intenciones" element={<AgentIntents />} />
         </Route>
         <Route path="conocimiento" element={<Navigate to="/agente/contenido" replace />} />
         <Route path="equipo" element={<Team />} />

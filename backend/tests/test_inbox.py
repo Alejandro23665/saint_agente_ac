@@ -16,7 +16,7 @@ from app.api.auth import get_redis
 from app.api.webhooks import get_queue, get_session_factory
 from app.core.config import get_settings
 from app.main import create_app
-from app.models import Conversation, HandoffEvent, Message
+from app.models import Contact, Conversation, HandoffEvent, Message
 from app.models.enums import (
     ContentType,
     ConversationMode,
@@ -174,6 +174,47 @@ async def test_audio_es_privado_caduca_y_no_se_incluye_en_el_listado(client, own
         message = await s.get(Message, message_id)
         message.audio_expires_at = datetime.now(UTC) - timedelta(days=1)
     assert (await client.get(path, headers=headers)).status_code == 404
+
+
+async def test_intenciones_y_analisis_respetan_membresia_y_empresa(client, owner_engine) -> None:
+    tenant, owner = await setup(owner_engine)
+    advisor = await create_user(owner_engine, (tenant, AGENT))
+    _, other = await setup(owner_engine)
+    owner_headers = await headers_for(client, owner)
+    agent_headers = await headers_for(client, advisor)
+    outsider_headers = await headers_for(client, other)
+    updated = await client.put(
+        "/agent/intents", headers=owner_headers, json={"enabled": {"price": "Cotización"}},
+    )
+    assert updated.status_code == 200
+    [price] = [x for x in updated.json()["categories"] if x["id"] == "price"]
+    assert price == {"id": "price", "label": "Cotización", "enabled": True}
+    denied = await client.put("/agent/intents", headers=agent_headers, json={"enabled": {}})
+    assert denied.status_code == 403
+    unknown = await client.put(
+        "/agent/intents", headers=owner_headers, json={"enabled": {"inventada": "Inválida"}},
+    )
+    assert unknown.status_code == 422
+    other_categories = (await client.get("/agent/intents", headers=outsider_headers)).json()
+    assert "Cotización" not in [row["label"] for row in other_categories["categories"]]
+
+    thread = await chat(owner_engine, tenant)
+    async with AsyncSession(owner_engine) as session, session.begin():
+        row = await session.get(Conversation, thread.id)
+        row.summary = "Le interesa el café."
+        row.intelligence = {
+            "intent": "price", "intent_label": "Cotización", "source": "model",
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+        contact = await session.get(Contact, row.contact_id)
+        contact.opted_out_at = datetime.now(UTC)
+    path = f"/conversations/{thread.id}"
+    view = (await client.get(path, headers=agent_headers)).json()
+    assert view["intelligence"]["summary"] == "Le interesa el café."
+    assert view["opted_out_at"]
+    assert (await client.get(path, headers=outsider_headers)).status_code == 404
+    blocked = await client.post(f"{path}/messages", headers=agent_headers, json={"text": "Hola"})
+    assert blocked.status_code == 409
 
 
 async def test_contadores_de_inicio(client, owner_engine) -> None:

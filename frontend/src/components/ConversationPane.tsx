@@ -24,6 +24,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Spinner, StatusPill } from "./Feedback";
 import { Icon } from "./Icon";
 import { MessageThread } from "./MessageThread";
+import { ConversationInsights } from "./ConversationInsights";
 import { useToast } from "./Toast";
 
 type Dialog = "assign" | "close" | null;
@@ -203,7 +204,9 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
 
             <MessageThread list={thread} conversationId={c.id} />
 
-            {open ? (
+            {c.opted_out_at ? (
+              <p className="composer-closed">El contacto solicitó dejar de recibir mensajes por este canal.</p>
+            ) : open ? (
               <Composer botActive={c.mode === "bot"} onSend={send} />
             ) : (
               <p className="composer-closed">Si el cliente vuelve a escribir, se abre una conversación nueva.</p>
@@ -292,6 +295,8 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
                 </div>
               </dl>
             </div>
+
+            <ConversationInsights conversation={c} />
 
             <div className="pane-info-section">
               <h4>Canal y actividad</h4>

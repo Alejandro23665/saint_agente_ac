@@ -1,5 +1,6 @@
 """Tabla contacts: clientes finales (o grupos) que escriben al negocio."""
 
+import uuid
 from datetime import datetime
 from typing import Any
 
@@ -34,6 +35,9 @@ class Contact(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
     is_group: Mapped[bool] = mapped_column(server_default="false")
     attributes: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
     blocked: Mapped[bool] = mapped_column(server_default="false")
+    opted_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    communication_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    communication_message_id: Mapped[uuid.UUID | None]
     first_seen_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -466,6 +466,7 @@ def test_el_filtro_de_pruebas_para_instagram(monkeypatch: pytest.MonkeyPatch) ->
 
     contact = SimpleNamespace(
         blocked=False,
+        opted_out_at=None,
         is_group=False,
         channel=Channel.INSTAGRAM,
         external_id="123",

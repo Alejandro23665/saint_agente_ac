@@ -15,9 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.db.session import SessionFactory, tenant_session
 from app.integrations.evolution import EvolutionClient
 from app.integrations.inbound_media import MediaAnalysis, MediaError, OpenRouterMedia, download_meta
-from app.models import ChannelInstance, LLMRun, Message, Tenant
+from app.models import ChannelInstance, Conversation, LLMRun, Message, Tenant
 from app.models.enums import Channel, ContentType, LLMRunStatus, TranscriptionStatus
-from app.services import files, media_formats, subscription, usage
+from app.services import conversation_signals, files, media_formats, subscription, usage
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 3
@@ -32,6 +32,8 @@ BUSY = (TranscriptionStatus.PENDING, TranscriptionStatus.PROCESSING)
 @dataclass(frozen=True)
 class MediaJob:
     conversation_id: uuid.UUID
+    contact_id: uuid.UUID
+    received_at: datetime
     attempt: int
     content_type: ContentType
     external_id: str | None
@@ -73,6 +75,7 @@ async def _claim(
             return None
         instance = await session.get(ChannelInstance, message.channel_instance_id)
         tenant = await session.get(Tenant, tenant_id)
+        conversation = await session.get(Conversation, message.conversation_id)
         media = message.media or {}
         expired = (
             message.created_at < now - MAX_ATTACHMENT_AGE or instance.deleted_at is not None
@@ -84,6 +87,8 @@ async def _claim(
         mime = media.get("mime_type")
         return MediaJob(
             conversation_id=message.conversation_id,
+            contact_id=conversation.contact_id,
+            received_at=min(message.external_timestamp or message.created_at, message.created_at),
             attempt=message.media_attempts,
             content_type=message.content_type,
             external_id=message.external_id,
@@ -177,10 +182,15 @@ async def process_media(
     retry_in = 10 * job.attempt if result.retry and job.attempt < MAX_ATTEMPTS else None
     now = datetime.now(UTC)
     async with tenant_session(tenant_id, factory=factory) as session:
+        if not result.error and result.transcript and job.content_type == ContentType.AUDIO:
+            await conversation_signals.record_preference(
+                session, tenant_id, job.contact_id, message_id, result.transcript, job.received_at
+            )
         message = await session.scalar(
             select(Message).where(Message.id == message_id).with_for_update()
         )
         if message is None or message.media_attempts != job.attempt:
+            await session.rollback()
             return
         if result.model:
             stats = result.analysis.usage if result.analysis else {}

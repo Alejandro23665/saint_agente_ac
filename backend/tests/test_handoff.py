@@ -123,7 +123,7 @@ async def test_se_le_ofrece_la_herramienta_al_modelo(chat: Chat) -> None:
 
 
 async def test_la_ia_pasa_a_una_persona(chat: Chat) -> None:
-    await chat.receive(upsert("M1", text="Quiero hablar con una persona"))
+    await chat.receive(upsert("M1", text="Mi pedido ya lleva varios días sin aparecer"))
     await chat.age(16)
 
     llm = FakeLLM(text="Claro, te paso con alguien del equipo.", tool=True)

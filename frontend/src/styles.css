@@ -926,6 +926,13 @@ p { margin: 0; }
 }
 .msg-media { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.8; }
 .msg-note { font-size: 12px; opacity: 0.8; }
+.conversation-insights p { overflow-wrap: anywhere; white-space: pre-wrap; }
+.conversation-insights h5 { margin: 12px 0 4px; font-size: 13px; }
+.conversation-insights ul { margin: 4px 0; padding-left: 18px; overflow-wrap: anywhere; }
+.intent-form { display: grid; gap: 12px; max-width: 680px; padding: 20px; }
+.intent-form > button { justify-self: start; }
+.intent-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 8px; align-items: center; }
+.intent-row label { display: flex; align-items: center; gap: 8px; }
 .msg-audio { max-width: 100%; }
 .msg-audio .msg-note { display: block; margin-top: 4px; }
 .msg-extracted summary { cursor: pointer; font-size: 13px; }

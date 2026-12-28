@@ -2,8 +2,10 @@
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import DateTime, ForeignKey, Index, Text, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TenantOwned, Timestamps, UUIDPrimaryKey
@@ -37,6 +39,16 @@ class Conversation(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
             postgresql_where=text("needs_followup"),
         ),
         Index("ix_conversations_contact_id", "contact_id"),
+        Index(
+            "ix_conversations_analysis_due_at", "analysis_due_at",
+            postgresql_where=text("analysis_due_at IS NOT NULL"),
+        ),
+        Index(
+            "ix_conversations_analysis_backfill", "last_inbound_at",
+            postgresql_where=text(
+                "analysis_due_at IS NULL AND intelligence IS NULL AND last_inbound_at IS NOT NULL"
+            ),
+        ),
     )
 
     channel_instance_id: Mapped[uuid.UUID] = mapped_column(
@@ -63,6 +75,9 @@ class Conversation(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
     summary_message_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("messages.id", ondelete="SET NULL", use_alter=True)
     )
+    intelligence: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    analysis_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    analysis_attempts: Mapped[int] = mapped_column(server_default="0")
     last_inbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_outbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

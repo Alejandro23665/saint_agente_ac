@@ -18,6 +18,7 @@ Cada cambio entre bot y humano queda en handoff_events; asignar y cerrar, en aud
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import Select, Text, and_, case, func, or_, select, true, update
@@ -46,7 +47,7 @@ from app.models.enums import (
     SenderType,
     TranscriptionStatus,
 )
-from app.services import audit
+from app.services import audit, conversation_signals
 from app.services.members import (
     ConflictError,
     InvalidInputError,
@@ -85,6 +86,10 @@ class ConversationRow:
     channel: Channel = Channel.WHATSAPP
     needs_followup: bool = False
     handoff_note: str | None = None
+    summary: str | None = None
+    intelligence: dict[str, Any] | None = None
+    analysis_due_at: datetime | None = None
+    opted_out_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -275,7 +280,10 @@ async def get_conversation(
 ) -> ConversationRow:
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
         row = (
-            await session.execute(_conversation_query().where(Conversation.id == conversation_id))
+            await session.execute(_conversation_query().add_columns(
+                Conversation.summary, Conversation.intelligence,
+                Conversation.analysis_due_at, Contact.opted_out_at,
+            ).where(Conversation.id == conversation_id))
         ).first()
     if row is None:
         raise NotFoundError
@@ -410,6 +418,11 @@ async def send_reply(
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
         conversation = await _lock(session, conversation_id)
         _require_open(conversation)
+        opted_out_at = await session.scalar(
+            select(Contact.opted_out_at).where(Contact.id == conversation.contact_id)
+        )
+        if opted_out_at is not None:
+            raise ConflictError(conversation_signals.OPTOUT_NOTICE)
         number = await session.get(ChannelInstance, conversation.channel_instance_id)
         if number is None or number.deleted_at is not None:
             raise ConflictError("El número de esta conversación ya no existe")

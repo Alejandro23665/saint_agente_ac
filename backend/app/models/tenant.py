@@ -20,6 +20,7 @@ class Tenant(UUIDPrimaryKey, Timestamps, SoftDelete, Base):
     slug: Mapped[str] = mapped_column(Text, unique=True)
     country_code: Mapped[str] = mapped_column(CHAR(2))  # ISO 3166-1, ej. "VE"
     timezone: Mapped[str] = mapped_column(Text, server_default="America/Caracas")
+    intent_categories: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     billing_mode: Mapped[BillingMode] = mapped_column(
         pg_enum(BillingMode, "billing_mode"), server_default=BillingMode.USAGE.value
     )

@@ -35,7 +35,7 @@ from app.models.enums import (
     MessageStatus,
     SenderType,
 )
-from app.services import usage
+from app.services import conversation_signals, usage
 from app.services.message_ingest import STUCK_ERROR, open_conversation
 
 logger = logging.getLogger(__name__)
@@ -179,7 +179,10 @@ async def send_queued_message(
     async with tenant_session(tenant_id, factory=factory) as session:
         row = (
             await session.execute(
-                select(Message, Contact.external_id, ChannelInstance, Conversation.last_inbound_at)
+                select(
+                    Message, Contact.external_id, ChannelInstance, Conversation.last_inbound_at,
+                    Contact.opted_out_at,
+                )
                 .join(Conversation, Conversation.id == Message.conversation_id)
                 .join(Contact, Contact.id == Conversation.contact_id)
                 .join(ChannelInstance, ChannelInstance.id == Message.channel_instance_id)
@@ -189,7 +192,9 @@ async def send_queued_message(
         ).first()
         if row is None:
             return SendResult(SendOutcome.SKIPPED)
-        message, to, instance, last_inbound = row
+        message, to, instance, last_inbound, opted_out_at = row
+        if opted_out_at is not None:
+            return _retry_or_fail(message, conversation_signals.OPTOUT_NOTICE, True)
         if instance.status != InstanceStatus.OPEN:
             return _retry_or_fail(
                 message, f"El canal no está conectado (estado {instance.status})", final_attempt
@@ -242,6 +247,8 @@ async def send_queued_message(
             .values(
                 last_outbound_at=func.greatest(Conversation.last_outbound_at, now),
                 last_message_at=func.greatest(Conversation.last_message_at, now),
+                **({"analysis_due_at": conversation_signals.analysis_due()}
+                   if message.sender_type == SenderType.HUMAN_PANEL else {}),
             )
         )
         if before in (MessageStatus.QUEUED, MessageStatus.SENDING):

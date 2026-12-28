@@ -29,6 +29,7 @@ from app.core import events
 from app.core.queue import enqueue_outbound
 from app.models.enums import Channel, ConversationMode, ConversationStatus, TranscriptionStatus
 from app.services import inbox, members
+from app.services.conversation_intelligence import Insight
 from app.services.members import Member
 
 logger = logging.getLogger(__name__)
@@ -89,6 +90,19 @@ class MessageOut(BaseModel):
     status: str
     error: str | None
     created_at: datetime
+
+
+class InsightOut(Insight):
+    intent_label: str
+    source: str
+    updated_at: datetime
+    automated_detected: bool = False
+
+
+class ConversationDetailOut(ConversationOut):
+    intelligence: InsightOut | None = None
+    analysis_pending: bool = False
+    opted_out_at: datetime | None = None
 
 
 class ReplyIn(BaseModel):
@@ -218,14 +232,21 @@ async def count_conversations(member: CurrentMember, factory: Factory) -> Counts
     return CountsOut(open=counts.open, waiting=counts.waiting, human=counts.human, mine=counts.mine)
 
 
-@router.get("/{conversation_id}", response_model=ConversationOut)
+@router.get("/{conversation_id}", response_model=ConversationDetailOut)
 async def get_conversation(
     conversation_id: uuid.UUID, member: CurrentMember, factory: Factory
-) -> ConversationOut:
+) -> ConversationDetailOut:
     try:
-        return _out(await inbox.get_conversation(member, conversation_id, factory=factory))
+        row = await inbox.get_conversation(member, conversation_id, factory=factory)
     except ERRORS as exc:
         raise _http_error(exc) from exc
+    return ConversationDetailOut(
+        **_out(row).model_dump(),
+        intelligence=InsightOut(**row.intelligence, summary=row.summary or "")
+        if row.intelligence else None,
+        analysis_pending=row.analysis_due_at is not None,
+        opted_out_at=row.opted_out_at,
+    )
 
 
 @router.get("/{conversation_id}/messages", response_model=list[MessageOut])

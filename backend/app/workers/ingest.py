@@ -36,7 +36,7 @@ from app.integrations.facebook import FacebookClient
 from app.integrations.inbound_media import OpenRouterMedia
 from app.integrations.instagram import InstagramClient
 from app.integrations.llm import build_llm
-from app.services import inbound_media
+from app.services import agents, conversation_intelligence, inbound_media
 from app.services.bot_reply import (
     DEBOUNCE_SECONDS,
     ReplyOutcome,
@@ -188,9 +188,21 @@ async def send_outbound_message(ctx: dict[str, Any], message_id: str, tenant_id:
 
 
 async def reply_to_conversation(ctx: dict[str, Any], conversation_id: str, tenant_id: str) -> str:
+    conversation = uuid.UUID(conversation_id)
+    tenant = uuid.UUID(tenant_id)
+    settings = get_settings()
+    updated = await conversation_intelligence.analyze_due(
+        conversation, tenant, ctx.get("llm"),
+        model=settings.llm_model if settings.llm_provider == "openrouter" else agents.DEFAULT_MODEL,
+        factory=ctx["factory"],
+    )
+    if updated:
+        await events.publish(
+            ctx["redis"], tenant, events.CONVERSATION_CHANGED, conversation_id=conversation,
+        )
     result = await answer_conversation(
-        uuid.UUID(conversation_id),
-        uuid.UUID(tenant_id),
+        conversation,
+        tenant,
         llm=ctx.get("llm"),
         embedder=ctx.get("embedder"),
         factory=ctx["factory"],
@@ -238,6 +250,10 @@ async def requeue_stuck_events(ctx: dict[str, Any]) -> int:
         queued += await enqueue_webhook_event(ctx["redis"], event_id, tenant_id)
     for message_id, tenant_id in await find_queued_messages(factory=ctx["factory"]):
         queued += await enqueue_outbound(ctx["redis"], message_id, tenant_id)
+    for conversation_id, tenant_id in await conversation_intelligence.find_due_analysis(
+        factory=ctx["factory"],
+    ):
+        queued += await enqueue_reply(ctx["redis"], conversation_id, tenant_id, 0)
     for conversation_id, tenant_id in await find_conversations_awaiting_reply(
         factory=ctx["factory"]
     ):

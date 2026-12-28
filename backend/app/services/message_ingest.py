@@ -34,7 +34,7 @@ from app.models.enums import (
     SenderType,
     TranscriptionStatus,
 )
-from app.services import usage
+from app.services import conversation_signals, usage
 
 logger = logging.getLogger(__name__)
 
@@ -326,6 +326,11 @@ async def store_parsed(
         return None
 
     moment = parsed.timestamp or datetime.now(UTC)
+    if sender == SenderType.CONTACT and parsed.text:
+        await conversation_signals.record_preference(
+            session, event.tenant_id, contact_id, message_id,
+            parsed.text, min(moment, datetime.now(UTC)),
+        )
     # Consumo: lo que el negocio ve en la pantalla Consumo (día en su zona horaria).
     await usage.record(
         session,
@@ -338,6 +343,8 @@ async def store_parsed(
     values: dict[str, Any] = {
         "last_message_at": func.greatest(Conversation.last_message_at, moment)
     }
+    if sender in (SenderType.CONTACT, SenderType.HUMAN_PHONE):
+        values["analysis_due_at"] = conversation_signals.analysis_due()
     if outbound:
         values["last_outbound_at"] = func.greatest(Conversation.last_outbound_at, moment)
     else:
