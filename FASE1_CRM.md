@@ -8,10 +8,20 @@ Cada ficha contiene datos de contacto, estado comercial, responsable, etiquetas,
 
 - **Ficha** muestra los datos, el consentimiento y las posibles coincidencias por teléfono o correo.
 - **Notas** guarda observaciones internas del equipo.
-- **Tareas** guarda pendientes con fecha de vencimiento y permite completarlos o reabrirlos.
-- **Historial** enlaza las conversaciones existentes de esa ficha.
+- **Tareas** guarda pendientes con fecha de vencimiento (indicando si están vencidas) y permite completarlos o reabrirlos.
+- **Historial** enlaza las conversaciones existentes de esa ficha (abiertas hacia `/bandeja/{id}` y cerradas hacia `/historial/{id}`).
 
-El dueño y los administradores pueden asignar responsables, definir etiquetas y campos personalizados, registrar el consentimiento y autorizar el uso de datos básicos por el agente. Los integrantes del equipo pueden consultar las fichas, editar sus datos operativos y registrar notas o tareas. Archivar un campo conserva sus valores.
+El dueño y los administradores pueden asignar responsables, crear/renombrar/eliminar etiquetas, definir o archivar campos personalizados, registrar el consentimiento y autorizar el uso de datos básicos por el agente. Los integrantes del equipo pueden consultar las fichas, editar sus datos operativos y registrar notas o tareas. Archivar un campo conserva sus valores.
+
+## Actualizaciones automáticas y puntos de extensión
+
+Para que el agente o el futuro motor de reglas (Módulo 04) actualicen fichas sin exponer campos sensibles, `backend/app/services/crm.py` provee `apply_automated_update` y `add_automated_activity`:
+
+- Solo admiten campos operativos autorizados (`AutomatedCustomerPatch`), bloqueando cualquier cambio automático sobre consentimiento, evidencia o `ai_context_allowed`.
+- Por defecto (`overwrite_existing=False`) preservan los datos ya confirmados en la ficha y solo completan campos vacíos.
+- Toda operación registra auditoría (`crm.auto.*`) con el origen (`agent`, `rule` o `system`) y el motivo.
+
+La restricción compuesta `uq_contacts_tenant_id_id` (`tenant_id, id`) y el modelo `crm_activities` dejan preparada la clave foránea multiempresa con RLS para futuras tablas de oportunidades (`crm_deals`), embudos (`crm_pipelines`) y cotizaciones (`crm_quotes`) sin duplicar contactos.
 
 ## Identidades y privacidad
 

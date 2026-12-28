@@ -163,6 +163,10 @@ export function SimpleLayout() {
           <Icon name="chat" size={20} />
           <span>Chats</span>
         </NavLink>
+        <NavLink to="/clientes" className={({ isActive }) => (isActive ? "active" : "")}>
+          <Icon name="team" size={20} />
+          <span>Clientes</span>
+        </NavLink>
         <NavLink to="/agente/personalidad" className={({ isActive }) => (isActive ? "active" : "")}>
           <Icon name="bot" size={20} />
           <span>Mi agente</span>

@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { crmApi, FIELD_KINDS } from "../api/crm";
-import type { CustomField, FieldKind } from "../api/crm";
+import type { CustomField, FieldKind, Tag } from "../api/crm";
 import { errorText, useResource } from "../lib/useResource";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
@@ -12,6 +12,7 @@ export function CustomerSettings({ onChange }: { onChange: () => void }) {
   const tags = useResource(crmApi.tags);
   const fields = useResource(crmApi.fields);
   const [tagName, setTagName] = useState("");
+  const [selectedTag, setSelectedTag] = useState<Tag | null>(null);
   const [fieldName, setFieldName] = useState("");
   const [kind, setKind] = useState<FieldKind>("text");
   const [selected, setSelected] = useState<CustomField | null>(null);
@@ -48,9 +49,34 @@ export function CustomerSettings({ onChange }: { onChange: () => void }) {
         <TextField label="Nueva etiqueta" maxLength={60} value={tagName} required onChange={(e) => setTagName(e.target.value)} />
         <Button small type="submit" disabled={busy}>Crear etiqueta</Button>
       </form>
-      {!!tags.data?.length && <ul className="crm-badges crm-tag-list">
-        {tags.data.map((tag) => <li key={tag.id}>{tag.name}</li>)}
+      {!!tags.data?.length && <ul className="crm-rows">
+        {tags.data.map((tag) => <li className="crm-settings-row" key={tag.id}>
+          <span><strong>{tag.name}</strong></span>
+          <div className="crm-form-actions">
+            <Button small variant="secondary" onClick={() => setSelectedTag(tag)} disabled={busy}>Renombrar</Button>
+            <Button small variant="ghost" className="danger-text" disabled={busy} onClick={() => void write(async () => {
+              await crmApi.deleteTag(tag.id);
+              if (selectedTag?.id === tag.id) setSelectedTag(null);
+              await tags.reload();
+            })}>Eliminar</Button>
+          </div>
+        </li>)}
       </ul>}
+      {selectedTag && (
+        <form className="crm-inline-form" onSubmit={(e) => {
+          e.preventDefault();
+          if (selectedTag.name.trim()) void write(async () => {
+            await crmApi.updateTag(selectedTag.id, selectedTag.name.trim());
+            setSelectedTag(null);
+            await tags.reload();
+          });
+        }}>
+          <TextField label="Nombre de la etiqueta" value={selectedTag.name} maxLength={60} required
+            onChange={(e) => setSelectedTag({ ...selectedTag, name: e.target.value })} />
+          <Button small type="submit" busy={busy}>Guardar etiqueta</Button>
+          <Button small variant="ghost" type="button" disabled={busy} onClick={() => setSelectedTag(null)}>Cancelar</Button>
+        </form>
+      )}
       <section className="crm-section">
         <h3>Campos personalizados</h3>
         <form className="crm-inline-form" onSubmit={(e) => {

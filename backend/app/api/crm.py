@@ -117,6 +117,55 @@ async def create_tag(body: crm.TagInput, member: CurrentMember, db: Session):
     return row
 
 
+@router.patch("/tags/{tag_id}", response_model=crm.TagView)
+async def update_tag(
+    tag_id: uuid.UUID,
+    body: crm.TagInput,
+    member: CurrentMember,
+    db: Session,
+):
+    crm.require_manager(member)
+    tag = await db.get(CRMTag, tag_id, with_for_update=True)
+    if tag is None:
+        raise members.NotFoundError
+    tag.name = body.name
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        raise members.ConflictError("Ya hay una etiqueta con ese nombre") from exc
+    audit.record(
+        db,
+        tenant_id=member.tenant_id,
+        actor_user_id=member.user_id,
+        action="crm.tag.update",
+        entity_type="crm_tag",
+        entity_id=tag.id,
+    )
+    return tag
+
+
+@router.delete("/tags/{tag_id}", status_code=204)
+async def delete_tag(
+    tag_id: uuid.UUID,
+    member: CurrentMember,
+    db: Session,
+) -> None:
+    crm.require_manager(member)
+    tag = await db.get(CRMTag, tag_id, with_for_update=True)
+    if tag is None:
+        raise members.NotFoundError
+    await db.delete(tag)
+    await db.flush()
+    audit.record(
+        db,
+        tenant_id=member.tenant_id,
+        actor_user_id=member.user_id,
+        action="crm.tag.delete",
+        entity_type="crm_tag",
+        entity_id=tag_id,
+    )
+
+
 @router.get("/fields", response_model=list[crm.FieldView])
 async def fields(db: Session):
     query = select(CRMField).order_by(CRMField.is_active.desc(), CRMField.name)

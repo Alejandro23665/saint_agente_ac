@@ -91,6 +91,9 @@ export const crmApi = {
   update: (id: string, body: CustomerInput) => api<Customer>(`/customers/${id}`, { method: "PATCH", body }),
   tags: () => api<Tag[]>("/customers/tags"),
   createTag: (name: string) => api<Tag>("/customers/tags", { method: "POST", body: { name } }),
+  updateTag: (id: string, name: string) =>
+    api<Tag>(`/customers/tags/${id}`, { method: "PATCH", body: { name } }),
+  deleteTag: (id: string) => api<void>(`/customers/tags/${id}`, { method: "DELETE" }),
   fields: () => api<CustomField[]>("/customers/fields"),
   createField: (name: string, kind: FieldKind) =>
     api<CustomField>("/customers/fields", { method: "POST", body: { name, kind } }),

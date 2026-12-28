@@ -300,8 +300,8 @@ async def update_tenant(
             for field, value in changes.items()
             if getattr(tenant, field) != value
         }
-        for field, (_, value) in diff.items():
-            setattr(tenant, field, value)
+        for attr, (_, value) in diff.items():
+            setattr(tenant, attr, value)
         if diff:
             audit.record(
                 session,

@@ -220,3 +220,97 @@ async def test_whatsapp_identity_duplicates_and_agent_consent(client, owner_engi
         assert await crm.agent_context(db, conversation) == (
             '<datos_cliente>{"nombre": "Eva", "empresa": "Tienda Eva"}</datos_cliente>'
         )
+
+
+async def test_tag_rename_delete_and_automated_crm_updates(client, owner_engine, app_engine):
+    import pytest
+    from pydantic import ValidationError
+
+    tenant, owner = await setup(owner_engine)
+    agent = await create_user(owner_engine, (tenant, AGENT))
+    owner_headers = await headers_for(client, owner)
+    agent_headers = await headers_for(client, agent)
+
+    t1 = (await client.post("/customers/tags", json={"name": "VIP"}, headers=owner_headers)).json()
+    t2 = (
+        await client.post("/customers/tags", json={"name": "Interesado"}, headers=owner_headers)
+    ).json()
+
+    # Agente no puede renombrar ni borrar etiquetas
+    assert (
+        await client.patch(
+            f"/customers/tags/{t1['id']}", json={"name": "Oro"}, headers=agent_headers
+        )
+    ).status_code == 403
+    assert (
+        await client.delete(f"/customers/tags/{t1['id']}", headers=agent_headers)
+    ).status_code == 403
+
+    # Renombrar con conflicto y renombrar válido
+    conflict = await client.patch(
+        f"/customers/tags/{t1['id']}", json={"name": "interesado"}, headers=owner_headers
+    )
+    assert conflict.status_code == 409
+    renamed = await client.patch(
+        f"/customers/tags/{t1['id']}", json={"name": "VIP Oro"}, headers=owner_headers
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["name"] == "VIP Oro"
+
+    # Crear ficha con empresa confirmada y sin ubicación
+    created = (
+        await client.post(
+            "/customers",
+            json={"name": "Carlos", "company": "Ferretería Sol", "tag_ids": [t1["id"]]},
+            headers=owner_headers,
+        )
+    ).json()
+    contact_id = created["id"]
+
+    # Eliminar etiqueta la quita de la ficha por cascada
+    deleted = await client.delete(f"/customers/tags/{t1['id']}", headers=owner_headers)
+    assert deleted.status_code == 204
+    assert (
+        await client.get(f"/customers/{contact_id}", headers=owner_headers)
+    ).json()["tags"] == []
+
+    # AutomatedCustomerPatch prohíbe campos de consentimiento/privacidad
+    with pytest.raises(ValidationError):
+        crm.AutomatedCustomerPatch.model_validate({"consent": "granted"})
+    with pytest.raises(ValidationError):
+        crm.AutomatedCustomerPatch.model_validate({"ai_context_allowed": True})
+
+    # Actualización automática preserva empresa confirmada, completa ubicación y agrega etiqueta
+    factory = async_sessionmaker(app_engine, expire_on_commit=False)
+    async with tenant_session(tenant.id, None, factory=factory) as db:
+        updated = await crm.apply_automated_update(
+            db,
+            tenant.id,
+            created["id"],
+            crm.AutomatedCustomerPatch(
+                company="Empresa Inferida",
+                location="Valencia",
+                add_tag_ids=[t2["id"]],
+            ),
+            source="rule",
+            reason="Regla de consulta de precios",
+        )
+        assert updated.company == "Ferretería Sol"
+        assert updated.location == "Valencia"
+        assert [tag.id for tag in updated.tags] == [crm.uuid.UUID(t2["id"])]
+
+        task = await crm.add_automated_activity(
+            db,
+            tenant.id,
+            created["id"],
+            crm.ActivityInput(kind="task", body="Enviar cotización", due_on="2030-05-01"),
+            source="rule",
+            reason="Regla de consulta de precios",
+        )
+        assert task.created_by is None
+
+    async with AsyncSession(owner_engine) as db:
+        audits = set(
+            await db.scalars(select(AuditLog.action).where(AuditLog.tenant_id == tenant.id))
+        )
+    assert {"crm.tag.update", "crm.tag.delete", "crm.auto.update", "crm.auto.task.create"} <= audits

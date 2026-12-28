@@ -153,13 +153,17 @@ function CustomerActivity({ id, kind }: { id: string; kind: ActivityKind }) {
       <ul className="crm-rows">
         {resource.data?.items.map((row) => {
           const author = members?.find((member) => member.user_id === row.created_by);
+          const today = new Date().toISOString().slice(0, 10);
+          const overdue = Boolean(row.due_on && !row.completed_at && row.due_on < today);
           return <li key={row.id}>
             <p className="crm-activity-body">{row.body}</p>
             <small className="muted">
               {dateTime(row.created_at)}{author ? ` · ${author.full_name}` : ""}
             </small>
             {row.due_on && <div className="crm-task-meta">
-              <StatusPill tone={row.completed_at ? "success" : "warn"}>{row.completed_at ? "Completada" : "Pendiente"}</StatusPill>
+              <StatusPill tone={row.completed_at ? "success" : overdue ? "danger" : "warn"}>
+                {row.completed_at ? "Completada" : overdue ? "Vencida" : "Pendiente"}
+              </StatusPill>
               <small>Vence el <time dateTime={row.due_on}>{row.due_on.split("-").reverse().join("/")}</time></small>
               <Button small variant="secondary" busy={busy === row.id} disabled={busy !== null}
                 onClick={() => void toggle(row.id, !row.completed_at)}>{row.completed_at ? "Reabrir" : "Completar"}</Button>
@@ -197,7 +201,9 @@ function CustomerHistory({ id }: { id: string }) {
       <ul className="crm-rows">
         {resource.data?.items.map((item) => (
           <li key={item.id}>
-            <Link to={`/historial/${item.id}`}>Conversación del {dateTime(item.created_at)} <Icon name="chevronRight" size={14} /></Link>
+            <Link to={item.status === "open" ? `/bandeja/${item.id}` : `/historial/${item.id}`}>
+              Conversación del {dateTime(item.created_at)} <Icon name="chevronRight" size={14} />
+            </Link>
             <small className="muted">{item.status === "open" ? "Abierta" : "Cerrada"}
               {item.last_message_at ? ` · Último mensaje ${dateTime(item.last_message_at)}` : ""}</small>
           </li>

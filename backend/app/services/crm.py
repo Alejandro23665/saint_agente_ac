@@ -43,6 +43,7 @@ SalesStatus = Literal["lead", "customer", "inactive"]
 FieldKind = Literal["text", "number", "date", "boolean"]
 ActivityKind = Literal["note", "task"]
 Consent = Literal["unknown", "granted", "withdrawn"]
+AutomationSource = Literal["agent", "rule", "system"]
 
 
 def no_null_byte(value: str) -> str:
@@ -565,3 +566,190 @@ async def agent_context(session: AsyncSession, conversation: Conversation) -> st
         return None
     payload = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
     return f"<datos_cliente>{payload}</datos_cliente>"
+
+
+class AutomatedCustomerPatch(BaseModel):
+    """Subconjunto autorizado de campos que puede actualizar un servicio automático (agente/regla).
+
+    Excluye explícitamente consentimiento, evidencia y ai_context_allowed para impedir que una
+    automatización altere permisos legales o de privacidad.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name | None = None
+    phone: str | None = Field(default=None, max_length=32)
+    email: SafeText | None = Field(default=None, max_length=254)
+    company: Name | None = None
+    location: Place | None = None
+    status: SalesStatus | None = None
+    owner_user_id: uuid.UUID | None = None
+    preferred_channel: Channel | None = None
+    add_tag_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
+    remove_tag_ids: list[uuid.UUID] | None = Field(default=None, max_length=20)
+    values: dict[uuid.UUID, CustomValue] | None = Field(default=None, max_length=50)
+
+    @field_validator("phone")
+    @classmethod
+    def clean_phone(cls, value: str | None) -> str | None:
+        return CustomerPatch.clean_phone(value)
+
+    @field_validator("email")
+    @classmethod
+    def clean_email(cls, value: str | None) -> str | None:
+        return CustomerPatch.clean_email(value)
+
+
+async def apply_automated_update(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    contact_id: uuid.UUID,
+    body: AutomatedCustomerPatch,
+    *,
+    source: AutomationSource,
+    reason: str | None = None,
+    overwrite_existing: bool = False,
+) -> Customer:
+    """Actualiza datos autorizados de una ficha desde el agente o el motor de reglas.
+
+    Cuando overwrite_existing es False (por defecto), preserva los datos confirmados que ya
+    existan en la ficha y solo completa campos vacíos. Toda modificación queda en audit_logs.
+    """
+    changes = body.model_dump(exclude_unset=True)
+    if "status" in changes and changes["status"] is None:
+        raise InvalidInputError("Selecciona un estado comercial")
+    owner_id = changes.get("owner_user_id")
+    if owner_id:
+        membership = await session.scalar(
+            select(TenantMembership.user_id)
+            .where(
+                TenantMembership.tenant_id == tenant_id,
+                TenantMembership.user_id == owner_id,
+            )
+            .with_for_update()
+        )
+        if membership is None:
+            raise InvalidInputError("Selecciona un miembro activo del negocio")
+    contact = await find_contact(session, contact_id, lock=True)
+    if contact.tenant_id != tenant_id:
+        raise NotFoundError
+
+    applied: list[str] = []
+    field_map = {
+        "name": "crm_name",
+        "phone": "crm_phone",
+        "email": "email",
+        "company": "company",
+        "location": "location",
+        "status": "sales_status",
+        "owner_user_id": "owner_user_id",
+        "preferred_channel": "preferred_channel",
+    }
+    protected_if_present = {"crm_name", "crm_phone", "email", "company", "location"}
+    for input_key, column in field_map.items():
+        if input_key not in changes:
+            continue
+        new_value = changes[input_key]
+        current_value = getattr(contact, column)
+        if not overwrite_existing and column in protected_if_present and current_value is not None:
+            continue
+        if current_value != new_value:
+            setattr(contact, column, new_value)
+            applied.append(input_key)
+
+    if body.add_tag_ids:
+        add_ids = set(body.add_tag_ids)
+        known = set(await session.scalars(select(CRMTag.id).where(CRMTag.id.in_(add_ids))))
+        if known != add_ids:
+            raise InvalidInputError("Hay etiquetas que no pertenecen al negocio")
+        await session.execute(
+            insert(CRMContactTag)
+            .values(
+                [
+                    {"tenant_id": contact.tenant_id, "contact_id": contact.id, "tag_id": tag_id}
+                    for tag_id in add_ids
+                ]
+            )
+            .on_conflict_do_nothing()
+        )
+        applied.append("add_tag_ids")
+
+    if body.remove_tag_ids:
+        remove_ids = set(body.remove_tag_ids)
+        await session.execute(
+            delete(CRMContactTag).where(
+                CRMContactTag.contact_id == contact.id,
+                CRMContactTag.tag_id.in_(remove_ids),
+            )
+        )
+        applied.append("remove_tag_ids")
+
+    if body.values is not None:
+        filtered = (
+            body.values
+            if overwrite_existing
+            else {
+                fid: val
+                for fid, val in body.values.items()
+                if str(fid) not in contact.crm_values or contact.crm_values.get(str(fid)) is None
+            }
+        )
+        if filtered:
+            await _patch_values(session, contact, filtered)
+            applied.append("values")
+
+    if applied:
+        diff: dict[str, object] = {"source": source, "fields": sorted(applied)}
+        if reason:
+            diff["reason"] = reason[:240]
+        audit.record(
+            session,
+            tenant_id=tenant_id,
+            actor_user_id=None,
+            action="crm.auto.update",
+            entity_type="contact",
+            entity_id=contact.id,
+            diff=diff,
+        )
+    await session.flush()
+    return await customer_detail(session, contact)
+
+
+async def add_automated_activity(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    contact_id: uuid.UUID,
+    body: ActivityInput,
+    *,
+    source: AutomationSource,
+    reason: str | None = None,
+) -> CRMActivity:
+    """Crea una nota o tarea desde un servicio automático y registra la auditoría."""
+    contact = await find_contact(session, contact_id)
+    if contact.tenant_id != tenant_id:
+        raise NotFoundError
+    if (body.kind == "task") != (body.due_on is not None):
+        raise InvalidInputError("Las tareas requieren una fecha de vencimiento")
+    activity = CRMActivity(
+        tenant_id=tenant_id,
+        contact_id=contact_id,
+        kind=body.kind,
+        body=body.body,
+        due_on=body.due_on,
+        created_by=None,
+    )
+    session.add(activity)
+    await session.flush()
+    diff: dict[str, object] = {"source": source, "activity_id": str(activity.id)}
+    if reason:
+        diff["reason"] = reason[:240]
+    audit.record(
+        session,
+        tenant_id=tenant_id,
+        actor_user_id=None,
+        action=f"crm.auto.{body.kind}.create",
+        entity_type="contact",
+        entity_id=contact_id,
+        diff=diff,
+    )
+    return activity

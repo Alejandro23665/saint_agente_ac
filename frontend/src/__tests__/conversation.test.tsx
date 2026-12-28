@@ -204,7 +204,7 @@ test("abre la ficha del cliente y su historial desde la conversación", async ()
   expect(await dialog.findByRole("heading", { name: "María del CRM" }, { timeout: 5000 })).toBeInTheDocument();
   expect(dialog.getByText("Baja registrada")).toBeInTheDocument();
   await user.click(dialog.getByRole("button", { name: "Historial" }));
-  expect(await dialog.findByRole("link", { name: /Conversación del/ })).toHaveAttribute("href", "/historial/c1");
+  expect(await dialog.findByRole("link", { name: /Conversación del/ })).toHaveAttribute("href", "/bandeja/c1");
 }, 15000);
 
 test("filtra los clientes y navega a su ficha", async () => {

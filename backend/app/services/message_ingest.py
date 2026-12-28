@@ -211,6 +211,7 @@ async def upsert_contact(
             ),
             # GREATEST ignora NULL y nunca retrocede si llega antes un mensaje más viejo.
             "last_seen_at": func.greatest(stmt.excluded.last_seen_at, Contact.last_seen_at),
+            "updated_at": func.now(),
         },
     ).returning(Contact.id)
     return await session.scalar(stmt)
