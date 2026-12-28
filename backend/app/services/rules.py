@@ -47,7 +47,7 @@ from app.models.enums import (
     MessageDirection,
     SenderType,
 )
-from app.services import audit, crm, hours, subscription
+from app.services import audit, crm, hours, pipelines, subscription
 from app.services.members import (
     ConflictError,
     InvalidInputError,
@@ -98,6 +98,8 @@ ToolName = Literal[
     "handoff_to_human",
     "pause_automation",
     "no_reply",
+    "create_or_update_opportunity",
+    "move_pipeline_stage",
 ]
 ExecutionStatus = Literal[
     "executed",
@@ -112,7 +114,6 @@ ExecutionStatus = Literal[
 FUTURE_TOOL_EXTENSION_POINTS: tuple[str, ...] = (
     "schedule_appointment",
     "create_quote",
-    "move_pipeline_stage",
     "trigger_campaign",
 )
 
@@ -189,6 +190,18 @@ AUTHORIZED_TOOLS: dict[str, dict[str, Any]] = {
         "category": "reply",
         "sensitive": False,
         "args": ["reason"],
+    },
+    "create_or_update_opportunity": {
+        "label": "Crear oportunidad en embudo",
+        "category": "sales",
+        "sensitive": False,
+        "args": ["pipeline_id", "stage_id", "title"],
+    },
+    "move_pipeline_stage": {
+        "label": "Mover oportunidad a etapa",
+        "category": "sales",
+        "sensitive": False,
+        "args": ["stage_id"],
     },
 }
 
@@ -325,6 +338,24 @@ class ActionSpec(BaseModel):
         elif tool == "no_reply":
             reason = str(args.get("reason", "")).strip()[:300]
             self.args = {"reason": crm.no_null_byte(reason) if reason else "Suprimido por regla."}
+        elif tool == "create_or_update_opportunity":
+            try:
+                pid = str(uuid.UUID(str(args.get("pipeline_id", "")).strip()))
+                sid = str(uuid.UUID(str(args.get("stage_id", "")).strip()))
+            except ValueError as exc:
+                raise ValueError(
+                    "create_or_update_opportunity requiere pipeline_id y stage_id válidos"
+                ) from exc
+            title = str(args.get("title", "")).strip()[:120]
+            if not title:
+                raise ValueError("create_or_update_opportunity requiere 'title'")
+            self.args = {"pipeline_id": pid, "stage_id": sid, "title": crm.no_null_byte(title)}
+        elif tool == "move_pipeline_stage":
+            try:
+                sid = str(uuid.UUID(str(args.get("stage_id", "")).strip()))
+            except ValueError as exc:
+                raise ValueError("move_pipeline_stage requiere un stage_id válido") from exc
+            self.args = {"stage_id": sid}
         return self
 
 
@@ -992,6 +1023,36 @@ async def _execute_action(
         )
         conversation.assigned_user_id = owner_uuid
         return {"tool": tool, "status": "ok", "user_id": args["user_id"]}, effects
+
+    if tool == "create_or_update_opportunity":
+        opp = await pipelines.upsert_automated_opportunity(
+            session,
+            tenant_id=tenant.id,
+            pipeline_id=uuid.UUID(args["pipeline_id"]),
+            stage_id=uuid.UUID(args["stage_id"]),
+            contact_id=contact.id,
+            conversation_id=conversation.id,
+            title=args["title"],
+            idempotency_key=f"rule:{rule.id}:conv:{conversation.id}",
+            source="rule",
+            reason=f"Regla: {rule.name}",
+        )
+        return {"tool": tool, "status": "ok", "opportunity_id": str(opp.id)}, effects
+
+    if tool == "move_pipeline_stage":
+        opp = await pipelines.move_automated_opportunity(
+            session,
+            tenant_id=tenant.id,
+            contact_id=contact.id,
+            stage_id=uuid.UUID(args["stage_id"]),
+            source="rule",
+            reason=f"Regla: {rule.name}",
+        )
+        return {
+            "tool": tool,
+            "status": "ok" if opp else "skipped",
+            "opportunity_id": str(opp.id) if opp else None,
+        }, effects
 
     return {"tool": tool, "status": "skipped"}, effects
 

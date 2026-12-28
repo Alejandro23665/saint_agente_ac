@@ -480,6 +480,8 @@ El motor de automatizaciones del Módulo 04 se describe en [Motor de reglas y ac
 
 El banco de pruebas y control de calidad del Módulo 05 se describen en [Control de calidad del agente](FASE1_CONTROL_CALIDAD.md).
 
+Los embudos y oportunidades comerciales de la Fase 2 se describen en [Embudos de ventas](FASE2_EMBUDOS.md).
+
 | Ruta | Qué hace |
 | --- | --- |
 | `GET /conversations` | La bandeja, la más reciente primero. Filtros: `status`, `mode`, `mine`, `number_id`, `q` (nombre o teléfono); página siguiente con `before` |

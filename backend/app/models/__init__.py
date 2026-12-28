@@ -17,6 +17,12 @@ from app.models.knowledge_chunk import KnowledgeChunk
 from app.models.knowledge_source import KnowledgeSource
 from app.models.llm_run import LLMRun
 from app.models.message import Message
+from app.models.pipelines import (
+    SalesOpportunity,
+    SalesOpportunityEvent,
+    SalesPipeline,
+    SalesStage,
+)
 from app.models.qa import (
     QAEvaluationResult,
     QAEvaluationRun,
@@ -62,6 +68,10 @@ __all__ = [
     "RegistrationLink",
     "RuleExecution",
     "RuleTimer",
+    "SalesOpportunity",
+    "SalesOpportunityEvent",
+    "SalesPipeline",
+    "SalesStage",
     "Tenant",
     "TenantInvitation",
     "TenantMembership",

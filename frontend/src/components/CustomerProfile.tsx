@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { crmApi, CRM_ORIGIN, SALES_STATUS } from "../api/crm";
 import type { ActivityKind, Customer, CustomValue } from "../api/crm";
+import { OPPORTUNITY_STATUS_LABELS, pipelinesApi } from "../api/pipelines";
 import { useDashboard } from "../layout/dashboard";
 import { dateTime, phone } from "../lib/format";
 import { errorText, useResource } from "../lib/useResource";
@@ -12,6 +13,7 @@ import { CustomerForm } from "./CustomerForm";
 import { Spinner, StatusPill } from "./Feedback";
 import { TextArea, TextField } from "./Field";
 import { Icon } from "./Icon";
+import { OpportunityCreateModal } from "./OpportunityModal";
 import "../pages/customers.css";
 
 const CONSENT = {
@@ -214,7 +216,54 @@ function CustomerHistory({ id }: { id: string }) {
   );
 }
 
-const TABS = { profile: "Ficha", notes: "Notas", tasks: "Tareas", history: "Historial" } as const;
+function CustomerOpportunities({ contactId }: { contactId: string }) {
+  const opps = useResource(() => pipelinesApi.opportunities({ contact_id: contactId }), [contactId]);
+  const [creating, setCreating] = useState(false);
+  return (
+    <section className="crm-section" aria-label="Oportunidades del cliente">
+      <div className="crm-form-actions">
+        <Button small icon="plus" onClick={() => setCreating(true)}>Nueva oportunidad</Button>
+      </div>
+      {opps.loading && <Spinner label="Cargando oportunidades" />}
+      {opps.error && <Alert kind="error" title="No pudimos cargar las oportunidades">{opps.error}</Alert>}
+      {opps.data?.length === 0 && <p className="muted">Esta ficha aún no tiene oportunidades registradas.</p>}
+      <ul className="crm-rows">
+        {opps.data?.map((opp) => (
+          <li key={opp.id}>
+            <div className="crm-task-meta">
+              <Link to="/embudos"><strong>{opp.title}</strong></Link>
+              <StatusPill tone={opp.status === "won" ? "success" : opp.status === "lost" ? "danger" : "ice"}>
+                {OPPORTUNITY_STATUS_LABELS[opp.status]}
+              </StatusPill>
+            </div>
+            <small className="muted">
+              {opp.estimated_value != null ? `${opp.currency} ${opp.estimated_value}` : "Sin valor estimado"}
+              {opp.interest_item ? ` · ${opp.interest_item}` : ""}
+            </small>
+          </li>
+        ))}
+      </ul>
+      {creating && (
+        <OpportunityCreateModal
+          contactId={contactId}
+          onClose={() => setCreating(false)}
+          onSaved={() => {
+            setCreating(false);
+            void opps.reload();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+const TABS = {
+  profile: "Ficha",
+  opportunities: "Oportunidades",
+  notes: "Notas",
+  tasks: "Tareas",
+  history: "Historial",
+} as const;
 
 export function CustomerProfile({ id, onSaved }: { id: string; onSaved?: () => void }) {
   const profile = useResource(() => crmApi.get(id), [id]);
@@ -247,6 +296,7 @@ export function CustomerProfile({ id, onSaved }: { id: string; onSaved?: () => v
         ))}
       </div>
       {tab === "profile" && <CustomerFacts customer={customer} />}
+      {tab === "opportunities" && <CustomerOpportunities contactId={id} />}
       {(tab === "notes" || tab === "tasks") && <CustomerActivity key={tab} id={id} kind={tab === "notes" ? "note" : "task"} />}
       {tab === "history" && <CustomerHistory id={id} />}
     </div>

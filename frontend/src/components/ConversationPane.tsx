@@ -29,8 +29,11 @@ import { ConversationInsights } from "./ConversationInsights";
 import { useToast } from "./Toast";
 
 const CustomerProfile = lazy(() => import("./CustomerProfile").then((module) => ({ default: module.CustomerProfile })));
+const OpportunityCreateModal = lazy(() =>
+  import("./OpportunityModal").then((module) => ({ default: module.OpportunityCreateModal })),
+);
 
-type Dialog = "assign" | "close" | "customer" | null;
+type Dialog = "assign" | "close" | "customer" | "opportunity" | null;
 
 export function ConversationPane({ id, backTo }: { id: string; backTo: string }) {
   const { session } = useAuth();
@@ -252,6 +255,20 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
             </Suspense>
           </Modal>
         )}
+        {dialog === "opportunity" && c && (
+          <Suspense fallback={<Spinner label="Cargando embudos" />}>
+            <OpportunityCreateModal
+              contactId={c.contact.id}
+              conversationId={c.id}
+              defaultOrigin={c.channel === "instagram" ? "instagram" : "whatsapp"}
+              onClose={() => setDialog(null)}
+              onSaved={() => {
+                setDialog(null);
+                toast.success("Oportunidad creada en el embudo");
+              }}
+            />
+          </Suspense>
+        )}
       </section>
 
       {c && infoOpen && (
@@ -284,9 +301,16 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
               <ChannelBadge channel={c.channel} />
             </div>
 
-            {!c.contact.is_group && <Button small variant="secondary" icon="team" onClick={() => setDialog("customer")}>
-              Abrir ficha del cliente
-            </Button>}
+            {!c.contact.is_group && (
+              <>
+                <Button small variant="secondary" icon="team" onClick={() => setDialog("customer")}>
+                  Abrir ficha del cliente
+                </Button>
+                <Button small variant="secondary" icon="plus" onClick={() => setDialog("opportunity")}>
+                  Nueva oportunidad
+                </Button>
+              </>
+            )}
 
             <ConversationInsights key={c.id} conversation={c} />
 

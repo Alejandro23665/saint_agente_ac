@@ -35,7 +35,9 @@ export type ToolName =
   | "assign_owner"
   | "handoff_to_human"
   | "pause_automation"
-  | "no_reply";
+  | "no_reply"
+  | "create_or_update_opportunity"
+  | "move_pipeline_stage";
 
 export interface ConditionClause {
   type: TriggerType;
@@ -159,6 +161,8 @@ export const TOOL_LABELS: Record<ToolName, string> = {
   handoff_to_human: "Transferir a asesor humano",
   pause_automation: "Pausar atención automática",
   no_reply: "No responder",
+  create_or_update_opportunity: "Crear oportunidad en embudo",
+  move_pipeline_stage: "Mover oportunidad a etapa",
 };
 
 export const INTENT_OPTIONS: Record<string, string> = {
