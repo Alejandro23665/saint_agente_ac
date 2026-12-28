@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
@@ -14,11 +14,28 @@ import { phone as formatPhone } from "../lib/format";
 import { filtersFromParams, hasActiveFilters } from "../lib/inbox";
 import { useInboxList } from "../lib/useInboxList";
 
+function ChannelLink({ to, name, accounts }: {
+  to: string;
+  name: string;
+  accounts: { status: string }[] | null;
+}) {
+  const connected = accounts?.filter((account) => account.status === "open").length;
+  const label = !accounts ? "Ver estado" : !accounts.length ? "Sin configurar"
+    : connected ? `${connected} de ${accounts.length} en línea` : "Sin conexión activa";
+  return (
+    <Link className="inbox-channel" to={to}>
+      <strong>{name}</strong>
+      <span>{label}</span>
+      <Icon name="chevronRight" size={16} />
+    </Link>
+  );
+}
+
 export function Inbox() {
   const { id } = useParams();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
-  const { numbers } = useDashboard();
+  const { numbers, instagram } = useDashboard();
   const filters = filtersFromParams(params);
   const list = useInboxList(filters);
   const [search, setSearch] = useState(filters.q ?? "");
@@ -75,6 +92,7 @@ export function Inbox() {
   }, [queryParam]);
 
   const active = hasActiveFilters(filters);
+  const vacant = !id && !list.rows.length;
   const several = (numbers?.length ?? 0) > 1;
   const listLink = { pathname: "/bandeja", search: location.search };
 
@@ -84,7 +102,7 @@ export function Inbox() {
   }
 
   return (
-    <main className="inbox inbox-live" data-detail={id ? "true" : "false"}>
+    <main className="inbox inbox-live" data-vacant={vacant} data-detail={id ? "true" : "false"}>
       <aside className="inbox-list" aria-label="Conversaciones">
         <div className="inbox-filters" onKeyDown={(event) => {
           if (event.key === "Escape" && filtersOpen) closeFilters();
@@ -198,9 +216,13 @@ export function Inbox() {
                 Prueba con otro nombre o cambia los filtros.
               </EmptyState>
             ) : (
-              <EmptyState icon="chat" title="Todavía no hay conversaciones">
-                Cuando un cliente escriba por WhatsApp o Instagram, aparecerá aquí al instante.
-              </EmptyState>
+              <section className="inbox-welcome" role="listitem">
+                <h2>Todavía no hay conversaciones</h2>
+                <p>Los mensajes nuevos de WhatsApp e Instagram aparecerán aquí. Puedes consultar las conversaciones anteriores en el <Link to="/historial">historial</Link>.</p>
+                <h3>Canales del negocio</h3>
+                <ChannelLink name="WhatsApp" to="/cuenta/telefono" accounts={numbers} />
+                <ChannelLink name="Instagram" to="/cuenta/instagram" accounts={instagram} />
+              </section>
             )
           ) : (
             list.rows.map((c) => (
@@ -222,7 +244,7 @@ export function Inbox() {
       <div className="inbox-pane">
         {id ? (
           <ConversationPane key={id} id={id} backTo={listLink.pathname + listLink.search} />
-        ) : (
+        ) : vacant ? null : (
           <EmptyState icon="chat" title="Elige una conversación">
             Toca una de la lista para ver quién es y cómo la atiende tu agente.
           </EmptyState>
