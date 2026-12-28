@@ -78,6 +78,7 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
         setInfoOpen(true);
       }
       if (detail.key === "ficha" && !c.contact.is_group) setDialog("customer");
+      if (detail.key === "oportunidad" && !c.contact.is_group) setDialog("opportunity");
       if (c.status !== "open" || acting) return;
       if (detail.key === "asignar" && canEdit) setDialog("assign");
       if (detail.key === "cerrar") setDialog("close");

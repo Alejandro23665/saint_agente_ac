@@ -82,6 +82,7 @@ export function Finder({ initial, close }: { initial: string; close: () => void 
   );
   const actions = [
     ["ficha", "Abrir ficha", !context?.contact?.is_group],
+    ["oportunidad", "Crear oportunidad", !context?.contact?.is_group],
     ["resumen", "Ver análisis IA", true],
     [
       "borrador",
@@ -232,7 +233,7 @@ export function Finder({ initial, close }: { initial: string; close: () => void 
           </Link>
         ))}
         {Object.entries({
-          "Trabajo diario": ["inicio", "conversaciones", "historial", "clientes"],
+          "Trabajo diario": ["inicio", "conversaciones", "historial", "clientes", "embudos"],
           "Agente y automatización": [
             "agente",
             "personalidad",

@@ -18,6 +18,7 @@ interface Space {
   scope: string;
   look: Appearance;
   save: (next: Appearance) => Promise<void>;
+  reload: () => void;
   find: (initial?: string) => void;
   ready: boolean;
   failed: boolean;
@@ -45,10 +46,12 @@ export function Workspace({ children }: { children: ReactNode }) {
   const [look, setLook] = useState(defaults);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const [initial, setInitial] = useState<string | null>(null);
   const { pathname } = useLocation();
   useEffect(() => {
     let live = true;
+    setFailed(false);
     api<Appearance>("/auth/me/appearance")
       .then((data) => {
         if (live && data && Object.hasOwn(themes, data.theme)) {
@@ -62,7 +65,7 @@ export function Workspace({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [reloadTick]);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = look.theme;
@@ -93,7 +96,17 @@ export function Workspace({ children }: { children: ReactNode }) {
     setLook(await api<Appearance>("/auth/me/appearance", { method: "PUT", body: next }));
   }
   return (
-    <Context.Provider value={{ scope, look, ready, failed, save, find: (q = "") => setInitial(q) }}>
+    <Context.Provider
+      value={{
+        scope,
+        look,
+        ready,
+        failed,
+        save,
+        reload: () => setReloadTick((n) => n + 1),
+        find: (q = "") => setInitial(q),
+      }}
+    >
       {children}
       {initial !== null && (
         <Suspense fallback={null}>
@@ -105,7 +118,7 @@ export function Workspace({ children }: { children: ReactNode }) {
 }
 
 export function AppearanceSettings() {
-  const { look, ready, failed, save } = useSpace();
+  const { look, ready, failed, save, reload } = useSpace();
   const [draft, setDraft] = useState(look);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
@@ -135,7 +148,18 @@ export function AppearanceSettings() {
     <section className="card stack">
       <h2>Apariencia</h2>
       {!ready ? (
-        <p>{failed ? "No se pudo cargar la apariencia. Vuelve a abrir Ajustes." : "Cargando apariencia…"}</p>
+        <p>
+          {failed ? (
+            <>
+              No se pudo cargar la apariencia.{" "}
+              <button type="button" className="link-button" onClick={reload}>
+                Reintentar
+              </button>
+            </>
+          ) : (
+            "Cargando apariencia…"
+          )}
+        </p>
       ) : (
         <>
           <div className="row" style={{ flexWrap: "wrap" }}>

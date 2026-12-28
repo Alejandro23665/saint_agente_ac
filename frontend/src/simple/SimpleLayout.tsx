@@ -9,6 +9,8 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { initials, useAuth } from "../auth/session";
 import { Icon } from "../components/Icon";
+import { Logo } from "../components/Logo";
+import { PageGuide } from "../components/PageGuide";
 import { useSpace } from "./Workspace";
 import { useDashboard, useInboxCounts } from "../layout/dashboard";
 import "./simple.css";
@@ -66,9 +68,14 @@ export function SimpleLayout() {
         <div className="simple-header-inner">
           <div className="simple-brand-group">
             {isHome ? (
-              <button type="button" className="btn-icon" aria-label="Abrir menú" onClick={() => find()}>
-                <Icon name="menu" />
-              </button>
+              <>
+                <button type="button" className="btn-icon" aria-label="Abrir menú" onClick={() => find()}>
+                  <Icon name="menu" />
+                </button>
+                <Link to="/" aria-label="Inicio de Saint" style={{ textDecoration: "none" }}>
+                  <Logo width={76} />
+                </Link>
+              </>
             ) : (
               <Link to={parent[0]} className="pane-back" aria-label={"Volver a " + parent[1]}>
                 <Icon name="arrowLeft" size={16} /> {parent[1]}
@@ -170,6 +177,8 @@ export function SimpleLayout() {
       <div className="simple-outlet">
         <Outlet />
       </div>
+
+      <PageGuide />
 
       <nav className="simple-bottom-nav" aria-label="Navegación rápida">
         <NavLink to="/" end className={({ isActive }) => (isActive ? "active" : "")}>

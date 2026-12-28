@@ -68,6 +68,17 @@
   :is(h1, h2, h3, .simple-biz-name, .simple-avatar-name, .simple-check-copy strong, .simple-popover-item) {
   color: var(--ink);
 }
+[data-theme="night"] .home-hero-art {
+  background: linear-gradient(135deg, #162a47 0%, #1d3a63 100%);
+}
+[data-theme="night"] .home-hero-art::before,
+[data-theme="night"] .home-hero-art::after {
+  background: linear-gradient(155deg, #91bfff28, #91bfff06 42%, transparent 65%);
+  box-shadow: inset 1px 1px 1px #91bfff30;
+}
+[data-theme="night"] .simple-shell .work-home .home-hero h1 {
+  color: var(--ink);
+}
 .simple-shell {
   background: var(--surface);
 }
