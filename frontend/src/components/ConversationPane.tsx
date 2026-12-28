@@ -120,92 +120,94 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
 
         {c && (
           <>
-            <header className="pane-head">
-              <span className="avatar">{initials(contactName(c))}</span>
-              <div className="pane-title">
-                <h2>{contactName(c)}</h2>
-                <small>
-                  {c.channel === "instagram"
-                    ? `Instagram${c.number_phone ? ` · ${c.number_phone}` : ""}`
-                    : `${c.contact.phone ? formatPhone(c.contact.phone) : "Sin teléfono"}${c.number_phone ? ` · por ${formatPhone(c.number_phone)}` : ""}`}
-                </small>
-              </div>
-              <div className="pane-head-badges">
-                <StatusPill tone={statusOf(MODE, c.mode).tone} dot>
-                  {statusOf(MODE, c.mode).label}
-                </StatusPill>
-                {!open && <StatusPill tone="muted">Cerrada</StatusPill>}
-                <button
-                  type="button"
-                  className={infoOpen ? "btn btn-small btn-secondary pane-info-toggle active" : "btn btn-small btn-secondary pane-info-toggle"}
-                  aria-label="Información del cliente"
-                  aria-expanded={infoOpen}
-                  title={infoOpen ? "Ocultar información del cliente" : "Ver información del cliente"}
-                  onClick={() => setInfoOpen((v) => !v)}
-                >
-                  <Icon name="panelRight" size={18} />
-                  Detalles
-                </button>
-              </div>
-            </header>
+            <div className="pane-context">
+              <header className="pane-head">
+                <span className="avatar">{initials(contactName(c))}</span>
+                <div className="pane-title">
+                  <h2>{contactName(c)}</h2>
+                  <small>
+                    {c.channel === "instagram"
+                      ? `Instagram${c.number_phone ? ` · ${c.number_phone}` : ""}`
+                      : `${c.contact.phone ? formatPhone(c.contact.phone) : "Sin teléfono"}${c.number_phone ? ` · por ${formatPhone(c.number_phone)}` : ""}`}
+                  </small>
+                </div>
+                <div className="pane-head-badges">
+                  <StatusPill tone={statusOf(MODE, c.mode).tone} dot>
+                    {statusOf(MODE, c.mode).label}
+                  </StatusPill>
+                  {!open && <StatusPill tone="muted">Cerrada</StatusPill>}
+                  <button
+                    type="button"
+                    className={infoOpen ? "btn btn-small btn-secondary pane-info-toggle active" : "btn btn-small btn-secondary pane-info-toggle"}
+                    aria-label="Información del cliente"
+                    aria-expanded={infoOpen}
+                    title={infoOpen ? "Ocultar información del cliente" : "Ver información del cliente"}
+                    onClick={() => setInfoOpen((v) => !v)}
+                  >
+                    <Icon name="panelRight" size={18} />
+                    Detalles
+                  </button>
+                </div>
+              </header>
 
-            <div className="pane-sub">
-              <p className="muted">
-                {!open
-                  ? "Esta conversación está cerrada."
-                  : c.mode === "bot"
-                    ? "La atiende el agente IA."
-                    : c.assigned
-                      ? mine
-                        ? "La atiendes tú."
-                        : `La atiende ${c.assigned.name ?? "alguien del equipo"}.`
-                      : "La atiende una persona, sin asignar."}{" "}
-                {c.last_message_at ? `Último mensaje ${timeAgo(c.last_message_at)}.` : ""}
-              </p>
-              {open && (
-                <div className="pane-actions">
-                  {showTake && (
-                    <Button
-                      small
-                      onClick={() => void act("take", () => inboxApi.take(id), "Tomaste la conversación")}
-                      busy={acting === "take"}
-                      disabled={acting !== null}
-                    >
-                      Tomar
+              <div className="pane-sub">
+                <p className="muted">
+                  {!open
+                    ? "Esta conversación está cerrada."
+                    : c.mode === "bot"
+                      ? "La atiende el agente IA."
+                      : c.assigned
+                        ? mine
+                          ? "La atiendes tú."
+                          : `La atiende ${c.assigned.name ?? "alguien del equipo"}.`
+                        : "La atiende una persona, sin asignar."}{" "}
+                  {c.last_message_at ? `Último mensaje ${timeAgo(c.last_message_at)}.` : ""}
+                </p>
+                {open && (
+                  <div className="pane-actions">
+                    {showTake && (
+                      <Button
+                        small
+                        onClick={() => void act("take", () => inboxApi.take(id), "Tomaste la conversación")}
+                        busy={acting === "take"}
+                        disabled={acting !== null}
+                      >
+                        Tomar
+                      </Button>
+                    )}
+                    {showRelease && (
+                      <Button
+                        small
+                        variant="secondary"
+                        onClick={() => void act("release", () => inboxApi.release(id), "La conversación volvió al agente IA")}
+                        busy={acting === "release"}
+                        disabled={acting !== null}
+                      >
+                        Devolver al agente
+                      </Button>
+                    )}
+                    {canEdit && (
+                      <Button small variant="secondary" onClick={() => setDialog("assign")} disabled={acting !== null}>
+                        Asignar
+                      </Button>
+                    )}
+                    <Button small variant="ghost" className="danger-text" onClick={() => setDialog("close")} disabled={acting !== null}>
+                      Cerrar
                     </Button>
-                  )}
-                  {showRelease && (
-                    <Button
-                      small
-                      variant="secondary"
-                      onClick={() => void act("release", () => inboxApi.release(id), "La conversación volvió al agente IA")}
-                      busy={acting === "release"}
-                      disabled={acting !== null}
-                    >
-                      Devolver al agente
-                    </Button>
-                  )}
-                  {canEdit && (
-                    <Button small variant="secondary" onClick={() => setDialog("assign")} disabled={acting !== null}>
-                      Asignar
-                    </Button>
-                  )}
-                  <Button small variant="ghost" className="danger-text" onClick={() => setDialog("close")} disabled={acting !== null}>
-                    Cerrar
-                  </Button>
+                  </div>
+                )}
+              </div>
+
+              {open && c.needs_followup && (
+                <div className="pane-pad" style={{ paddingBottom: 0 }}>
+                  <Alert kind="warn" title="Requiere atención humana">
+                    {c.handoff_note
+                      ? `Motivo: ${c.handoff_note}`
+                      : "El agente IA derivó esta conversación o llegó fuera de horario. Responde o tómala para atender al cliente."}
+                  </Alert>
                 </div>
               )}
             </div>
-
-            {open && c.needs_followup && (
-              <div className="pane-pad" style={{ paddingBottom: 0 }}>
-                <Alert kind="warn" title="Requiere atención humana">
-                  {c.handoff_note
-                    ? `Motivo: ${c.handoff_note}`
-                    : "El agente IA derivó esta conversación o llegó fuera de horario. Responde o tómala para atender al cliente."}
-                </Alert>
-              </div>
-            )}
 
             <MessageThread key={c.id} list={thread} conversationId={c.id} />
 

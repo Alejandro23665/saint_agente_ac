@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useParams, useSearchParams } from "react-router-dom";
 
 import { Alert } from "../components/Alert";
@@ -23,6 +23,35 @@ export function Inbox() {
   const list = useInboxList(filters);
   const [search, setSearch] = useState(filters.q ?? "");
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const filterCount = [
+    filters.status === "closed", filters.mode, filters.channel, filters.number_id,
+    filters.mine, params.get("msg") === "1",
+  ].filter(Boolean).length;
+
+  function closeFilters() {
+    setFiltersOpen(false);
+    toggle.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!filtersOpen) return;
+    function outside(event: Event) {
+      const target = event.target as Node;
+      if (!panel.current?.contains(target) && !toggle.current?.contains(target)) {
+        setFiltersOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [filtersOpen]);
+
   function setParam(name: string, value: string | null) {
     const next = new URLSearchParams(params);
     if (value) next.set(name, value);
@@ -36,7 +65,7 @@ export function Inbox() {
     if (wanted === (params.get("q")?.trim() ?? "")) return;
     const timer = window.setTimeout(() => setParam("q", wanted || null), 300);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, params]);
 
   // Si la búsqueda cambia desde fuera (atrás del navegador, "Quitar filtros"), el cuadro se
   // pone al día. Cambiar otro filtro no toca lo que estás escribiendo.
@@ -55,66 +84,89 @@ export function Inbox() {
   }
 
   return (
-    <main className="inbox" data-detail={id ? "true" : "false"}>
+    <main className="inbox inbox-live" data-detail={id ? "true" : "false"}>
       <aside className="inbox-list" aria-label="Conversaciones">
-        <div className="inbox-filters">
+        <div className="inbox-filters" onKeyDown={(event) => {
+          if (event.key === "Escape" && filtersOpen) closeFilters();
+        }}>
           <h1>Conversaciones</h1>
           <ConversationTabs />
-          <div className="search">
-            <Icon name="search" size={16} />
-            <input
-              type="search"
-              className="input"
-              placeholder="Buscar por nombre o teléfono"
-              aria-label="Buscar por nombre o teléfono"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <div className="segmented" role="group" aria-label="Estado de la conversación">
-            <button type="button" aria-pressed={filters.status === "open"} onClick={() => setParam("status", null)}>
-              Abiertas
-            </button>
-            <button type="button" aria-pressed={filters.status === "closed"} onClick={() => setParam("status", "closed")}>
-              Cerradas
-            </button>
-          </div>
-          <div className="filter-row">
-            <SelectField label="Quién atiende" value={filters.mode ?? ""} onChange={(e) => setParam("mode", e.target.value || null)}>
-              <option value="">Todas</option>
-              <option value="bot">Agente IA</option>
-              <option value="human">Una persona</option>
-            </SelectField>
-            <SelectField label="Canal" value={filters.channel ?? ""} onChange={(e) => setParam("channel", e.target.value || null)}>
-              <option value="">WhatsApp e Instagram</option>
-              <option value="whatsapp">WhatsApp</option>
-              <option value="instagram">Instagram</option>
-            </SelectField>
-            {several && (
-              <SelectField label="Número" value={filters.number_id ?? ""} onChange={(e) => setParam("number", e.target.value || null)}>
-                <option value="">Todos</option>
-                {numbers?.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.phone ? formatPhone(n.phone) : "Sin vincular"}
-                  </option>
-                ))}
-              </SelectField>
-            )}
-          </div>
-          <div className="row" style={{ flexWrap: "wrap", gap: "8px 16px" }}>
-            <label className="check" htmlFor="solo-mias">
-              <input id="solo-mias" type="checkbox" checked={Boolean(filters.mine)} onChange={(e) => setParam("mine", e.target.checked ? "1" : null)} />
-              Solo las asignadas a mí
-            </label>
-            <label className="check" htmlFor="buscar-mensajes">
+          <div className="inbox-tools">
+            <div className="search">
+              <Icon name="search" size={16} />
               <input
-                id="buscar-mensajes"
-                type="checkbox"
-                checked={params.get("msg") === "1"}
-                onChange={(e) => setParam("msg", e.target.checked ? "1" : null)}
+                type="search"
+                className="input"
+                placeholder="Nombre o teléfono"
+                aria-label="Buscar por nombre o teléfono"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
               />
-              Buscar también en mensajes
-            </label>
+            </div>
+            <button
+              ref={toggle}
+              type="button"
+              className="btn btn-secondary inbox-toggle"
+              aria-expanded={filtersOpen}
+              aria-controls="inbox-options"
+              onClick={() => setFiltersOpen((value) => !value)}
+            >
+              <Icon name="sliders" size={16} />
+              Filtros{filterCount > 0 && <span className="inbox-count">{filterCount}</span>}
+            </button>
+          </div>
+          <div ref={panel} id="inbox-options" role="region" aria-label="Filtros de conversaciones" hidden={!filtersOpen}>
+            <div className="segmented" role="group" aria-label="Estado de la conversación">
+              <button type="button" aria-pressed={filters.status === "open"} onClick={() => setParam("status", null)}>
+                Abiertas
+              </button>
+              <button type="button" aria-pressed={filters.status === "closed"} onClick={() => setParam("status", "closed")}>
+                Cerradas
+              </button>
+            </div>
+            <div className="filter-row">
+              <SelectField label="Quién atiende" value={filters.mode ?? ""} onChange={(e) => setParam("mode", e.target.value || null)}>
+                <option value="">Todas</option>
+                <option value="bot">Agente IA</option>
+                <option value="human">Una persona</option>
+              </SelectField>
+              <SelectField label="Canal" value={filters.channel ?? ""} onChange={(e) => setParam("channel", e.target.value || null)}>
+                <option value="">WhatsApp e Instagram</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="instagram">Instagram</option>
+              </SelectField>
+              {several && (
+                <SelectField label="Número" value={filters.number_id ?? ""} onChange={(e) => setParam("number", e.target.value || null)}>
+                  <option value="">Todos</option>
+                  {numbers?.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.phone ? formatPhone(n.phone) : "Sin vincular"}
+                    </option>
+                  ))}
+                </SelectField>
+              )}
+            </div>
+            <div className="row" style={{ flexWrap: "wrap", gap: "8px 16px" }}>
+              <label className="check" htmlFor="solo-mias">
+                <input id="solo-mias" type="checkbox" checked={Boolean(filters.mine)} onChange={(e) => setParam("mine", e.target.checked ? "1" : null)} />
+                Solo las asignadas a mí
+              </label>
+              <label className="check" htmlFor="buscar-mensajes">
+                <input
+                  id="buscar-mensajes"
+                  type="checkbox"
+                  checked={params.get("msg") === "1"}
+                  onChange={(e) => setParam("msg", e.target.checked ? "1" : null)}
+                />
+                Buscar también en mensajes
+              </label>
+            </div>
+            <div className="inbox-filter-actions">
+              <button type="button" className="link-button" onClick={clear} disabled={!active && !filterCount && !search}>
+                Limpiar todo
+              </button>
+              <Button small variant="secondary" onClick={closeFilters}>Listo</Button>
+            </div>
           </div>
         </div>
 
