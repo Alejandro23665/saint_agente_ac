@@ -89,6 +89,7 @@ test("la bandeja mezcla WhatsApp e Instagram y marca el canal de cada una", asyn
   expect(within(lucia).getByText("Instagram")).toBeInTheDocument();
 
   const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Buscar y filtrar" }));
   await user.selectOptions(screen.getByLabelText("Canal"), "instagram");
   await waitFor(() => expect(urls.some((u) => u.includes("channel=instagram"))).toBe(true));
   await waitFor(() => expect(screen.queryByRole("link", { name: /Pedro/ })).not.toBeInTheDocument());
@@ -107,6 +108,7 @@ test("el historial trae abiertas y cerradas, y filtra por texto, canal y fechas"
   expect(urls.some((u) => u.startsWith("/conversations?") && u.includes("status=all"))).toBe(true);
 
   const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Buscar y filtrar" }));
   await user.type(screen.getByLabelText("Buscar en el historial"), "factura");
   await waitFor(() => expect(urls.some((u) => u.includes("q=factura") && u.includes("in_messages=true"))).toBe(true));
 

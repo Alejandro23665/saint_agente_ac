@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { ConversationPane } from "../components/ConversationPane";
 import { ConversationRow } from "../components/ConversationRow";
-import { ConversationTabs } from "../components/ConversationTabs";
+import { ConversationTabs, ConversationTools } from "../components/ConversationTabs";
 import { EmptyState, Spinner } from "../components/Feedback";
 import { SelectField } from "../components/Field";
 import { Icon } from "../components/Icon";
@@ -40,34 +40,10 @@ export function Inbox() {
   const list = useInboxList(filters);
   const [search, setSearch] = useState(filters.q ?? "");
 
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const toggle = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
   const filterCount = [
-    filters.status === "closed", filters.mode, filters.channel, filters.number_id,
+    filters.q, filters.status === "closed", filters.mode, filters.channel, filters.number_id,
     filters.mine, params.get("msg") === "1",
   ].filter(Boolean).length;
-
-  function closeFilters() {
-    setFiltersOpen(false);
-    toggle.current?.focus();
-  }
-
-  useEffect(() => {
-    if (!filtersOpen) return;
-    function outside(event: Event) {
-      const target = event.target as Node;
-      if (!panel.current?.contains(target) && !toggle.current?.contains(target)) {
-        setFiltersOpen(false);
-      }
-    }
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("focusin", outside);
-    return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("focusin", outside);
-    };
-  }, [filtersOpen]);
 
   function setParam(name: string, value: string | null) {
     const next = new URLSearchParams(params);
@@ -104,16 +80,14 @@ export function Inbox() {
   return (
     <main className="inbox inbox-live" data-vacant={vacant} data-detail={id ? "true" : "false"}>
       <aside className="inbox-list" aria-label="Conversaciones">
-        <div className="inbox-filters" onKeyDown={(event) => {
-          if (event.key === "Escape" && filtersOpen) closeFilters();
-        }}>
+        <div className="inbox-filters">
           <h1>Conversaciones</h1>
-          <ConversationTabs />
-          <div className="inbox-tools">
+          <ConversationTools count={filterCount} clear={clear}>
             <div className="search">
               <Icon name="search" size={16} />
               <input
                 type="search"
+                data-autofocus
                 className="input"
                 placeholder="Nombre o teléfono"
                 aria-label="Buscar por nombre o teléfono"
@@ -121,19 +95,6 @@ export function Inbox() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            <button
-              ref={toggle}
-              type="button"
-              className="btn btn-secondary inbox-toggle"
-              aria-expanded={filtersOpen}
-              aria-controls="inbox-options"
-              onClick={() => setFiltersOpen((value) => !value)}
-            >
-              <Icon name="sliders" size={16} />
-              Filtros{filterCount > 0 && <span className="inbox-count">{filterCount}</span>}
-            </button>
-          </div>
-          <div ref={panel} id="inbox-options" role="region" aria-label="Filtros de conversaciones" hidden={!filtersOpen}>
             <div className="segmented" role="group" aria-label="Estado de la conversación">
               <button type="button" aria-pressed={filters.status === "open"} onClick={() => setParam("status", null)}>
                 Abiertas
@@ -179,13 +140,8 @@ export function Inbox() {
                 Buscar también en mensajes
               </label>
             </div>
-            <div className="inbox-filter-actions">
-              <button type="button" className="link-button" onClick={clear} disabled={!active && !filterCount && !search}>
-                Limpiar todo
-              </button>
-              <Button small variant="secondary" onClick={closeFilters}>Listo</Button>
-            </div>
-          </div>
+          </ConversationTools>
+          <ConversationTabs />
         </div>
 
         {list.error && (
