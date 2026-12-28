@@ -10,6 +10,10 @@ export const inboxApi = {
     api<Message[]>(`/conversations/${id}/messages${query({ before, limit })}`),
   audio: (id: string, messageId: string) =>
     apiBlob(`/conversations/${id}/messages/${messageId}/audio`),
+  image: (id: string, messageId: string) =>
+    apiBlob(`/conversations/${id}/messages/${messageId}/image`),
+  retryMedia: (id: string, messageId: string) =>
+    api<{ message_id: string }>(`/conversations/${id}/messages/${messageId}/retry-media`, { method: "POST" }),
   // 202: queda en la cola de salida; el estado se ve después en los mensajes.
   reply: (id: string, text: string) =>
     api<{ message_id: string }>(`/conversations/${id}/messages`, { method: "POST", body: { text } }),

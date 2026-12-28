@@ -35,6 +35,7 @@ from app.models import (
     Tenant,
     TenantMembership,
     User,
+    WebhookEvent,
 )
 from app.models.enums import (
     Channel,
@@ -47,7 +48,7 @@ from app.models.enums import (
     SenderType,
     TranscriptionStatus,
 )
-from app.services import audit, conversation_signals
+from app.services import audit, conversation_signals, inbound_media, meta_ingest
 from app.services.members import (
     ConflictError,
     InvalidInputError,
@@ -107,6 +108,24 @@ class MessageRow:
     created_at: datetime
     transcription_status: str
     audio_available: bool
+    image_available: bool
+    media_error: str | None
+    media_retry_available: bool
+
+
+def _media_retry_available():
+    return and_(
+        Message.direction == MessageDirection.INBOUND,
+        Message.content_type.in_((ContentType.AUDIO, ContentType.IMAGE)),
+        Message.created_at > func.now() - inbound_media.RETENTION,
+        Message.media_retries < inbound_media.MAX_MANUAL_RETRIES,
+        Message.media_event_id.is_(None),
+        or_(
+            Message.transcription_status == TranscriptionStatus.FAILED,
+            and_(Message.content_type == ContentType.IMAGE, Message.image_expires_at.is_(None)),
+            and_(Message.content_type == ContentType.AUDIO, Message.transcript.is_(None)),
+        ),
+    )
 
 
 def _waiting_reply():
@@ -330,6 +349,9 @@ async def list_messages(
                     else_=Message.transcription_status.cast(Text),
                 ),
                 func.coalesce(Message.audio_expires_at > func.now(), False),
+                func.coalesce(Message.image_expires_at > func.now(), False),
+                Message.media_error,
+                _media_retry_available(),
             )
             .outerjoin(User, User.id == Message.sender_user_id)
             .where(Message.conversation_id == conversation_id)
@@ -343,23 +365,64 @@ async def list_messages(
     return list(reversed(page))
 
 
-async def get_audio(
+async def get_media(
     member: Member, conversation_id: uuid.UUID, message_id: uuid.UUID,
-    *, factory: Factory = SessionFactory,
+    kind: ContentType, *, factory: Factory = SessionFactory,
 ) -> tuple[bytes, str]:
+    if kind == ContentType.IMAGE:
+        data, mime, expires_at = Message.image_data, Message.image_mime, Message.image_expires_at
+    else:
+        data, mime, expires_at = Message.audio_data, Message.audio_mime, Message.audio_expires_at
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
         row = (await session.execute(
-            select(Message.audio_data, Message.audio_mime).where(
+            select(data, mime).where(
                 Message.id == message_id,
                 Message.conversation_id == conversation_id,
-                Message.content_type == ContentType.AUDIO,
-                Message.audio_expires_at > func.now(),
-                Message.audio_data.is_not(None),
+                Message.content_type == kind,
+                expires_at > func.now(),
+                data.is_not(None),
+                mime.is_not(None),
             )
         )).one_or_none()
         if row is None:
             raise NotFoundError
-        return row.audio_data, row.audio_mime
+        return row[0], row[1]
+
+
+async def retry_media(
+    member: Member, conversation_id: uuid.UUID, message_id: uuid.UUID,
+    *, factory: Factory = SessionFactory,
+) -> None:
+    async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        row = (await session.execute(
+            select(Message, _media_retry_available()).where(
+                Message.id == message_id, Message.conversation_id == conversation_id,
+            ).with_for_update()
+        )).one_or_none()
+        if row is None:
+            raise NotFoundError
+        message, allowed = row
+        if not allowed or message.external_id is None:
+            raise ConflictError("Este adjunto ya no está disponible para reintentar")
+        instance = await session.get(ChannelInstance, message.channel_instance_id)
+        event_type = "meta:message" if instance.channel == Channel.INSTAGRAM else "messages.upsert"
+        event = await session.scalar(select(WebhookEvent).where(
+            WebhookEvent.channel_instance_id == instance.id,
+            WebhookEvent.event_type == event_type,
+            WebhookEvent.external_id == message.external_id,
+        ).limit(1))
+        if event is None:
+            raise ConflictError("El canal ya no conserva la referencia original del adjunto")
+        if instance.channel == Channel.INSTAGRAM:
+            parsed = meta_ingest.parse_message(event.payload)
+            if parsed and parsed.media:
+                message.media = {**(message.media or {}), **parsed.media}
+        message.media_event_id = event.id
+        message.media_due_at = func.now()
+        message.media_attempts = 0
+        message.media_retries += 1
+        message.media_error = None
+        message.transcription_status = TranscriptionStatus.PENDING
 
 
 # --- Acciones ---

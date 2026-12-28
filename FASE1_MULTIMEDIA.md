@@ -1,6 +1,6 @@
 # Saint · Comprensión multimedia
 
-La bandeja muestra el estado de los adjuntos entrantes y el texto extraído automáticamente. Para una nota de voz disponible, el asesor puede cargar el reproductor desde el mensaje. Al descargar el audio, la API exige una membresía válida y usa el contexto RLS del negocio y el identificador de la conversación.
+La bandeja muestra el estado de los adjuntos entrantes y el texto extraído automáticamente. El asesor puede ampliar una foto o cargar el reproductor de una nota de voz desde el mensaje. La API exige una membresía válida y usa el contexto RLS del negocio y el identificador de la conversación. El encabezado y el cuadro de respuesta quedan visibles mientras se desplaza el historial dentro del chat.
 
 ## Flujo
 
@@ -19,11 +19,13 @@ La bandeja muestra el estado de los adjuntos entrantes y el texto extraído auto
 
 El extracto del archivo se limita a 12.000 caracteres. Para Excel se extraen hasta diez hojas y se usan valores guardados de fórmulas. Un PDF escaneado puede enviarse como imágenes. En Instagram se procesa el primer adjunto del mensaje, tal como se representa en la bandeja.
 
-El acceso al audio vence a los siete días y la purga diaria elimina sus bytes de PostgreSQL. La transcripción queda asociada al mensaje y sigue sus reglas de conservación. Las imágenes y documentos se procesan en memoria. Los webhooks conservan su política operativa de purga y los proveedores mantienen sus propias políticas.
+El acceso al audio y a las fotos vence a los siete días y la purga diaria elimina sus bytes de PostgreSQL. El resultado del análisis sigue las reglas de conservación del mensaje. Los documentos se procesan en memoria. Los webhooks conservan su política operativa de purga y los proveedores mantienen sus propias políticas.
+
+Si el proveedor de IA rechaza la solicitud, la foto o el audio validados siguen disponibles para el asesor. Por ejemplo, un HTTP 402 de OpenRouter se muestra como un fallo de facturación del proveedor. Una vez restaurado el servicio, el asesor puede reintentar desde la bandeja si el mensaje tiene menos de siete días y se conserva la referencia del canal. Se permiten hasta tres reintentos manuales por mensaje.
 
 ## Configuración y consumo
 
-- Aplica la migración `0016` mediante Alembic en el entorno de prueba antes de iniciar la API y los workers de esta rama.
+- Aplica las migraciones hasta `0018` mediante Alembic antes de iniciar la API y los workers de esta versión.
 - Configura `OPENROUTER_API_KEY`, `TRANSCRIPTION_MODEL` (predeterminado `openai/whisper-1`) y `VISION_MODEL` (predeterminado `google/gemini-3.5-flash`). Los modelos seleccionados deben admitir la modalidad y la política de tratamiento de datos requerida por la cuenta. El idioma de voz se autodetecta cuando el proveedor lo devuelve. [Documentación de transcripción](https://www.openrouter.ai/docs/guides/overview/multimodal/stt)
 - Para WhatsApp, Evolution necesita guardar los mensajes entrantes (`DATABASE_SAVE_DATA_NEW_MESSAGE=true`). Usa el endpoint `/chat/getBase64FromMediaMessage/{instance}` con la referencia al mensaje guardado. [Contrato de Evolution](https://github.com/evolution-foundation/evolution-api/blob/main/src/api/dto/chat.dto.ts)
 - Para Instagram, el webhook de Meta debe incluir el adjunto con su URL. Se admiten subdominios de `fbcdn.net` y `cdninstagram.com`, y `lookaside.fbsbx.com`. [Webhook de Instagram](https://developers.facebook.com/docs/graph-api/webhooks/reference/instagram/)

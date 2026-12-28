@@ -91,12 +91,13 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
           {c && (
             <button
               type="button"
-              className="btn-icon pane-info-mobile-toggle"
+              className="btn btn-small btn-secondary pane-info-mobile-toggle"
               aria-label="Información del cliente"
               aria-expanded={infoOpen}
               onClick={() => setInfoOpen((v) => !v)}
             >
               <Icon name="panelRight" size={18} />
+              Detalles
             </button>
           )}
         </div>
@@ -133,13 +134,14 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
                 {!open && <StatusPill tone="muted">Cerrada</StatusPill>}
                 <button
                   type="button"
-                  className={infoOpen ? "btn-icon pane-info-toggle active" : "btn-icon pane-info-toggle"}
+                  className={infoOpen ? "btn btn-small btn-secondary pane-info-toggle active" : "btn btn-small btn-secondary pane-info-toggle"}
                   aria-label="Información del cliente"
                   aria-expanded={infoOpen}
                   title={infoOpen ? "Ocultar información del cliente" : "Ver información del cliente"}
                   onClick={() => setInfoOpen((v) => !v)}
                 >
                   <Icon name="panelRight" size={18} />
+                  Detalles
                 </button>
               </div>
             </header>
@@ -202,7 +204,7 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
               </div>
             )}
 
-            <MessageThread list={thread} conversationId={c.id} />
+            <MessageThread key={c.id} list={thread} conversationId={c.id} />
 
             {c.opted_out_at ? (
               <p className="composer-closed">El contacto solicitó dejar de recibir mensajes por este canal.</p>
@@ -258,20 +260,24 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
 
           <div className="pane-info-body">
             <div className="pane-info-profile">
-              <span className="avatar avatar-lg">{initials(contactName(c))}</span>
-              <strong>{contactName(c)}</strong>
-              <small>
+              <span className="avatar avatar-sm">{initials(contactName(c))}</span>
+              <div className="pane-info-identity">
+                <strong>{contactName(c)}</strong>
+                <small>
                 {c.channel === "instagram"
                   ? c.contact.name ?? "Contacto de Instagram"
                   : c.contact.phone
                     ? formatPhone(c.contact.phone)
                     : "Sin teléfono"}
-              </small>
+                </small>
+              </div>
               <ChannelBadge channel={c.channel} />
             </div>
 
-            <div className="pane-info-section">
-              <h4>Conversación</h4>
+            <ConversationInsights key={c.id} conversation={c} />
+
+            <details className="pane-info-record">
+              <summary>Conversación</summary>
               <dl className="kv-list">
                 <div>
                   <dt>Estado</dt>
@@ -294,12 +300,10 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
                   <dd>{c.assigned ? c.assigned.name ?? "Equipo" : "Sin asignar"}</dd>
                 </div>
               </dl>
-            </div>
+            </details>
 
-            <ConversationInsights conversation={c} />
-
-            <div className="pane-info-section">
-              <h4>Canal y actividad</h4>
+            <details className="pane-info-record">
+              <summary>Canal y actividad</summary>
               <dl className="kv-list">
                 <div>
                   <dt>Origen</dt>
@@ -326,7 +330,7 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
                   <dd>{thread.messages.length}</dd>
                 </div>
               </dl>
-            </div>
+            </details>
           </div>
         </aside>
       )}

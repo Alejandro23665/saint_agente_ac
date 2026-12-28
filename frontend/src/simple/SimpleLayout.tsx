@@ -51,7 +51,7 @@ export function SimpleLayout() {
   const alertCount = waiting + (botPaused ? 1 : 0);
 
   return (
-    <div className="simple-shell">
+    <div className="simple-shell" data-workspace={/^\/(bandeja|historial)(\/|$)/.test(pathname) ? "inbox" : undefined}>
       <header className="simple-header">
         <div className="simple-header-inner">
           <div className="simple-brand-group">

@@ -83,7 +83,7 @@ export interface MessageBody {
 
 /** Lo que se dibuja dentro de la burbuja. */
 export function messageBody(
-  m: Pick<Message, "content_type" | "text" | "transcript" | "transcription_status" | "audio_available">,
+  m: Pick<Message, "content_type" | "text" | "transcript" | "transcription_status" | "audio_available" | "image_available">,
 ): MessageBody {
   const text = m.text?.trim() || null;
   if (m.content_type === "text") return { media: null, text, note: null };
@@ -101,5 +101,6 @@ export function messageBody(
       ? { media, text: transcript, note: "Transcripción automática" }
       : { media, text, note: m.audio_available ? null : "Todavía no se puede escuchar desde el panel" };
   }
+  if (m.image_available) return { media, text, note: null };
   return { media, text, note: "Archivo disponible en el canal de origen" };
 }

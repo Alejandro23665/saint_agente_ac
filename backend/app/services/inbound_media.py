@@ -25,6 +25,7 @@ ATTEMPT_TIMEOUT = 75
 LEASE = timedelta(seconds=120)
 RETENTION = timedelta(days=7)
 MAX_ATTACHMENT_AGE = timedelta(hours=1)
+MAX_MANUAL_RETRIES = 3
 REPLY_WAIT_SECONDS = 5
 BUSY = (TranscriptionStatus.PENDING, TranscriptionStatus.PROCESSING)
 
@@ -45,6 +46,9 @@ class MediaJob:
     channel: Channel
     expired: bool
     ai_allowed: bool
+    stored_data: bytes | None
+    stored_mime: str | None
+    transcript: str | None
 
 
 @dataclass
@@ -52,6 +56,8 @@ class MediaResult:
     transcript: str | None = None
     audio: bytes | None = None
     audio_mime: str | None = None
+    image: bytes | None = None
+    image_mime: str | None = None
     analysis: MediaAnalysis | None = None
     model: str | None = None
     latency: int | None = None
@@ -77,8 +83,24 @@ async def _claim(
         tenant = await session.get(Tenant, tenant_id)
         conversation = await session.get(Conversation, message.conversation_id)
         media = message.media or {}
+        stored_data = stored_mime = None
+        if message.content_type == ContentType.AUDIO and (
+            message.audio_expires_at and message.audio_expires_at > now
+        ):
+            stored_data = await session.scalar(select(Message.audio_data).where(
+                Message.id == message_id
+            ))
+            stored_mime = message.audio_mime
+        if message.content_type == ContentType.IMAGE and (
+            message.image_expires_at and message.image_expires_at > now
+        ):
+            stored_data = await session.scalar(select(Message.image_data).where(
+                Message.id == message_id
+            ))
+            stored_mime = message.image_mime
+        max_age = RETENTION if message.media_retries else MAX_ATTACHMENT_AGE
         expired = (
-            message.created_at < now - MAX_ATTACHMENT_AGE or instance.deleted_at is not None
+            message.created_at < now - max_age or instance.deleted_at is not None
             or not tenant.is_active or tenant.deleted_at is not None
         )
         message.transcription_status = TranscriptionStatus.PROCESSING
@@ -100,6 +122,9 @@ async def _claim(
             channel=instance.channel,
             expired=expired,
             ai_allowed=not expired and await subscription.can_bot_answer(session, tenant),
+            stored_data=stored_data,
+            stored_mime=stored_mime,
+            transcript=message.transcript,
         )
 
 
@@ -113,7 +138,9 @@ async def _process(
     )
     if isinstance(job.declared_bytes, int) and job.declared_bytes > max_bytes:
         raise MediaError("download_limits")
-    if job.channel == Channel.WHATSAPP and job.instance_name and job.external_id:
+    if job.stored_data is not None:
+        data, mime, filename = job.stored_data, job.stored_mime or "", None
+    elif job.channel == Channel.WHATSAPP and job.instance_name and job.external_id:
         data, mime, filename = await evolution.download_media(
             job.instance_name, job.external_id, max_bytes
         )
@@ -135,6 +162,10 @@ async def _process(
         result.audio, result.audio_mime = data, media_formats.AUDIO_MIMES[fmt]
     else:
         mime = media_formats.image_format(data, filename, mime)
+        result.image, result.image_mime = data, mime
+    if job.transcript:
+        result.transcript = job.transcript
+        return
     if ai is None or not job.ai_allowed:
         raise MediaError("media_ai_unavailable")
 
@@ -207,10 +238,15 @@ async def process_media(
             await usage.record(
                 session, tenant_id, llm_input_tokens=input_tokens, llm_output_tokens=output_tokens
             )
-        if result.audio is not None:
+        if result.audio is not None and job.stored_data is None:
             message.audio_data = result.audio
             message.audio_mime = result.audio_mime
             message.audio_expires_at = now + RETENTION
+        if result.image is not None and job.stored_data is None:
+            message.image_data = result.image
+            message.image_mime = result.image_mime
+            message.image_expires_at = now + RETENTION
+        message.media_error = result.error
         if retry_in is not None:
             message.transcription_status = TranscriptionStatus.PENDING
             message.media_due_at = now + timedelta(seconds=retry_in)
@@ -228,7 +264,7 @@ async def process_media(
             if not result.error:
                 message.transcript = result.transcript
         if result.error:
-            logger.info("Adjunto %s, intento %s: %s", message_id, job.attempt, result.error)
+            logger.warning("Adjunto %s, intento %s: %s", message_id, job.attempt, result.error)
     await notify(job.conversation_id)
     return retry_in
 

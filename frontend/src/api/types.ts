@@ -368,6 +368,9 @@ export interface Message {
   transcript: string | null;
   transcription_status?: "none" | "pending" | "processing" | "done" | "failed";
   audio_available?: boolean;
+  image_available?: boolean;
+  media_error?: string | null;
+  media_retry_available?: boolean;
   status: MessageStatus;
   error: string | null;
   created_at: string;

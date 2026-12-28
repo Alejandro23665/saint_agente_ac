@@ -71,3 +71,58 @@ test("carga el audio con la sesión y libera su URL al salir", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+test("muestra y amplía una foto privada aunque falle el análisis", async () => {
+  const user = userEvent.setup();
+  const revoke = vi.fn();
+  vi.stubGlobal("URL", Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => "blob:photo"), revokeObjectURL: revoke,
+  }));
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(new Uint8Array([1, 2]), { headers: { "Content-Type": "image/png" } }),
+  );
+  storeSession({ access_token: "session-test" } as Session);
+  try {
+    const view = render(thread([
+      message("1", {
+        content_type: "image", transcription_status: "failed", image_available: true, media_error: "openrouter_402",
+      }),
+    ]));
+    await user.click(await screen.findByRole("button", { name: "Ampliar foto del mensaje" }));
+    expect(screen.getByRole("dialog", { name: "Foto del mensaje" })).toBeVisible();
+    expect(screen.getByAltText("Foto recibida ampliada")).toHaveAttribute("src", "blob:photo");
+    expect(screen.getByText(/el proveedor de IA/i)).toBeVisible();
+    expect(fetch.mock.calls[0][0]).toBe("/conversations/c1/messages/1/image");
+    expect(new Headers(fetch.mock.calls[0][1]?.headers).get("Authorization")).toBe("Bearer session-test");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    view.unmount();
+    expect(revoke).toHaveBeenCalledWith("blob:photo");
+  } finally {
+    storeSession(null);
+    vi.unstubAllGlobals();
+    fetch.mockRestore();
+  }
+});
+
+test("permite reintentar una transcripción sin quitar el acceso al audio", async () => {
+  const user = userEvent.setup();
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(JSON.stringify({ message_id: "1" }), { status: 202 }),
+  );
+  try {
+    render(thread([
+      message("1", {
+        transcription_status: "failed", audio_available: true,
+        media_error: "openrouter_402", media_retry_available: true,
+      }),
+    ]));
+    expect(screen.getByRole("button", { name: "Cargar nota de voz" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Reintentar transcripción" }));
+    expect(fetch).toHaveBeenCalledWith(
+      "/conversations/c1/messages/1/retry-media", expect.objectContaining({ method: "POST" }),
+    );
+  } finally {
+    fetch.mockRestore();
+  }
+});

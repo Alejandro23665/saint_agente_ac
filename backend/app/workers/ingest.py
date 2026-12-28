@@ -283,6 +283,7 @@ async def purge_old_records(ctx: dict[str, Any]) -> dict[str, int]:
     """Una vez al día: purga webhook_events/refresh_tokens (>30d) y llm_runs (>90d)."""
     async with ctx["factory"]() as session, session.begin():
         await session.execute(text("SELECT purge_expired_audio()"))
+        await session.execute(text("SELECT purge_expired_images()"))
         row = (
             await session.execute(
                 text("SELECT * FROM purge_old_operational_records(:wh, :tok, :llm)"),

@@ -26,8 +26,14 @@ from redis.asyncio import Redis
 from app.api.auth import Factory, client_ip, current_member, get_redis
 from app.api.webhooks import get_queue
 from app.core import events
-from app.core.queue import enqueue_outbound
-from app.models.enums import Channel, ConversationMode, ConversationStatus, TranscriptionStatus
+from app.core.queue import enqueue_message_media, enqueue_outbound
+from app.models.enums import (
+    Channel,
+    ContentType,
+    ConversationMode,
+    ConversationStatus,
+    TranscriptionStatus,
+)
 from app.services import inbox, members
 from app.services.conversation_intelligence import Insight
 from app.services.members import Member
@@ -87,6 +93,9 @@ class MessageOut(BaseModel):
     transcript: str | None
     transcription_status: TranscriptionStatus
     audio_available: bool
+    image_available: bool
+    media_error: str | None
+    media_retry_available: bool
     status: str
     error: str | None
     created_at: datetime
@@ -274,6 +283,9 @@ async def list_messages(
             transcript=m.transcript,
             transcription_status=m.transcription_status,
             audio_available=m.audio_available,
+            image_available=m.image_available,
+            media_error=m.media_error,
+            media_retry_available=m.media_retry_available,
             status=m.status.value,
             error=m.error,
             created_at=m.created_at,
@@ -282,18 +294,51 @@ async def list_messages(
     ]
 
 
-@router.get("/{conversation_id}/messages/{message_id}/audio", response_class=Response)
-async def get_message_audio(
-    conversation_id: uuid.UUID, message_id: uuid.UUID, member: CurrentMember, factory: Factory
+async def _attachment(
+    conversation_id: uuid.UUID, message_id: uuid.UUID, kind: ContentType,
+    member: Member, factory: Factory,
 ) -> Response:
     try:
-        data, mime = await inbox.get_audio(member, conversation_id, message_id, factory=factory)
+        data, mime = await inbox.get_media(
+            member, conversation_id, message_id, kind, factory=factory,
+        )
     except members.NotFoundError as exc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "El audio no está disponible") from exc
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "El adjunto no está disponible") from exc
     return Response(
         data, media_type=mime,
         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )
+
+
+@router.get("/{conversation_id}/messages/{message_id}/audio", response_class=Response)
+async def get_message_audio(
+    conversation_id: uuid.UUID, message_id: uuid.UUID, member: CurrentMember, factory: Factory,
+) -> Response:
+    return await _attachment(conversation_id, message_id, ContentType.AUDIO, member, factory)
+
+
+@router.get("/{conversation_id}/messages/{message_id}/image", response_class=Response)
+async def get_message_image(
+    conversation_id: uuid.UUID, message_id: uuid.UUID, member: CurrentMember, factory: Factory,
+) -> Response:
+    return await _attachment(conversation_id, message_id, ContentType.IMAGE, member, factory)
+
+
+@router.post("/{conversation_id}/messages/{message_id}/retry-media", status_code=202)
+async def retry_message_media(
+    conversation_id: uuid.UUID, message_id: uuid.UUID, member: CurrentMember, factory: Factory,
+    queue: Annotated[ArqRedis, Depends(get_queue)], redis: RedisDep,
+) -> ReplyOut:
+    try:
+        await inbox.retry_media(member, conversation_id, message_id, factory=factory)
+    except ERRORS as exc:
+        raise _http_error(exc) from exc
+    try:
+        await enqueue_message_media(queue, message_id, member.tenant_id)
+    except Exception:
+        logger.warning("El barrido volverá a encolar el adjunto %s", message_id)
+    await _changed(redis, member, conversation_id)
+    return ReplyOut(message_id=message_id)
 
 
 @router.post(

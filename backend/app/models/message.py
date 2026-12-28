@@ -61,6 +61,10 @@ class Message(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
             "ix_messages_media_expiry", "audio_expires_at",
             postgresql_where=text("audio_expires_at IS NOT NULL"),
         ),
+        Index(
+            "ix_messages_image_expiry", "image_expires_at",
+            postgresql_where=text("image_expires_at IS NOT NULL"),
+        ),
         Index("ix_messages_media_event_id", "media_event_id",
               postgresql_where=text("media_event_id IS NOT NULL")),
     )
@@ -96,6 +100,11 @@ class Message(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
     audio_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     audio_mime: Mapped[str | None] = mapped_column(Text)
     audio_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    image_data: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    image_mime: Mapped[str | None] = mapped_column(Text)
+    image_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    media_error: Mapped[str | None] = mapped_column(Text)
+    media_retries: Mapped[int] = mapped_column(server_default="0")
     status: Mapped[MessageStatus] = mapped_column(pg_enum(MessageStatus, "message_status"))
     error: Mapped[str | None] = mapped_column(Text)
     reply_to_external_id: Mapped[str | None] = mapped_column(Text)

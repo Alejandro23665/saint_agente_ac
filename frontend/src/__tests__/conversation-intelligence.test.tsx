@@ -17,7 +17,7 @@ const settings: IntentSettings = {
 };
 
 test("muestra inferencias, confianza y preguntas pendientes en la bandeja", () => {
-  const conversation = {
+  const conversation: Pick<Conversation, "intelligence" | "analysis_pending"> = {
     analysis_pending: true,
     intelligence: {
       intent_label: "Cotización", intent_confidence: 0.9, sentiment: "negative",
@@ -27,7 +27,7 @@ test("muestra inferencias, confianza y preguntas pendientes en la bandeja", () =
       escalation_signals: ["Pidió atención urgente"], automated_detected: true,
       updated_at: "2026-12-27T16:40:00Z",
     },
-  } as Conversation;
+  };
   render(<ConversationInsights conversation={conversation} />);
   expect(screen.getByRole("status")).toHaveTextContent("Actualizando análisis");
   expect(screen.getByText(/Inferencias de IA/)).toBeVisible();
@@ -36,6 +36,28 @@ test("muestra inferencias, confianza y preguntas pendientes en la bandeja", () =
   expect(screen.getByText("Precio con envío")).toBeVisible();
   expect(screen.getByText("Pidió atención urgente")).toBeVisible();
   expect(screen.getByText(/aviso automatizado/)).toBeVisible();
+});
+
+test("abre una sección desde el resumen y muestra todos sus elementos", async () => {
+  const user = userEvent.setup();
+  const conversation: Pick<Conversation, "intelligence"> = {
+    intelligence: {
+      intent_label: "Consulta", intent_confidence: null, sentiment: "neutral",
+      sentiment_confidence: null, source: "model", summary: "Quiere una cafetera.",
+      needs: ["Entrega en la oficina", "Garantía extendida"], open_questions: [],
+      opportunities: [], escalation_signals: [], automated_detected: false,
+      updated_at: "2026-12-27T16:40:00Z",
+    },
+  };
+  render(<ConversationInsights conversation={conversation} />);
+  expect(screen.getByText("Entrega en la oficina")).toBeVisible();
+  expect(screen.queryByText("Garantía extendida")).not.toBeInTheDocument();
+  const needs = screen.getByRole("button", { name: /Necesidades/ });
+  await user.click(needs);
+  expect(needs).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText("Garantía extendida")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Resumen" }));
+  expect(screen.getByText("Quiere una cafetera.")).toBeVisible();
 });
 
 test("un administrador cambia el nombre visible y desactiva una categoría", async () => {

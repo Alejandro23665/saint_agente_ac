@@ -205,6 +205,14 @@ class Analysis:
         return provider.MediaAnalysis(self.text, {"prompt_tokens": 160})
 
 
+class UnfundedAnalysis(Analysis):
+    async def transcribe(self, data, fmt):
+        raise provider.MediaError("openrouter_402")
+
+    async def describe(self, data, mime):
+        raise provider.MediaError("openrouter_402")
+
+
 async def run(chat, message_id, download, ai):
     async def notify(conversation_id):
         assert conversation_id == await chat.conversation_id()
@@ -293,3 +301,27 @@ async def test_recibo_necesita_verificacion_humana(chat) -> None:
     assert (await answer(chat, llm)).outcome == ReplyOutcome.REPLIED
     assert not llm.calls
     assert "debe verificar el pago" in (await chat.messages())[-1].text
+
+
+@pytest.mark.parametrize("kind", [ContentType.AUDIO, ContentType.IMAGE])
+async def test_conserva_archivo_validado_si_el_proveedor_devuelve_402(chat, kind) -> None:
+    if kind == ContentType.IMAGE:
+        event = upsert("foto")
+        event.update(messageType="imageMessage", message={"imageMessage": {}})
+        data = PNG
+        download = Download(data, "image/png", "foto.png")
+        stored_column = Message.image_data
+    else:
+        event = voice_note()
+        data = OGG
+        download = Download()
+        stored_column = Message.audio_data
+    result = await chat.receive(event)
+    await run(chat, result.media_message_id, download, UnfundedAnalysis())
+    async with tenant_session(chat.tenant_id, factory=chat.factory) as session:
+        message = await session.get(Message, result.media_message_id)
+        assert message.transcription_status == TranscriptionStatus.FAILED
+        assert message.media_error == "openrouter_402" and not message.transcript
+        assert await session.scalar(
+            select(stored_column).where(Message.id == message.id)
+        ) == data

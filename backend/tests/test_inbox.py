@@ -16,7 +16,7 @@ from app.api.auth import get_redis
 from app.api.webhooks import get_queue, get_session_factory
 from app.core.config import get_settings
 from app.main import create_app
-from app.models import Contact, Conversation, HandoffEvent, Message
+from app.models import Contact, Conversation, HandoffEvent, Message, WebhookEvent
 from app.models.enums import (
     ContentType,
     ConversationMode,
@@ -174,6 +174,55 @@ async def test_audio_es_privado_caduca_y_no_se_incluye_en_el_listado(client, own
         message = await s.get(Message, message_id)
         message.audio_expires_at = datetime.now(UTC) - timedelta(days=1)
     assert (await client.get(path, headers=headers)).status_code == 404
+
+
+async def test_foto_privada_y_reintento_de_adjunto_conservan_el_estado_del_chat(
+    client, owner_engine, queue,
+) -> None:
+    tenant, owner = await setup(owner_engine)
+    _, outsider = await setup(owner_engine)
+    conversation = await chat(owner_engine, tenant, ("Foto",))
+    image = b"\x89PNG\r\n\x1a\n"
+    async with AsyncSession(owner_engine) as s, s.begin():
+        message = await s.scalar(select(Message).where(Message.conversation_id == conversation.id))
+        message.content_type = ContentType.IMAGE
+        message.external_id = "foto-reintento"
+        message.image_mime = "image/png"
+        message.image_data = image
+        message.image_expires_at = datetime.now(UTC) + timedelta(days=1)
+        message.processed_at = datetime.now(UTC)
+        message.transcription_status = TranscriptionStatus.FAILED
+        message.media_error = "openrouter_402"
+        event = WebhookEvent(
+            tenant_id=tenant.id, channel_instance_id=message.channel_instance_id,
+            event_type="messages.upsert", external_id=message.external_id,
+            payload={"data": {"key": {"id": message.external_id}}},
+        )
+        s.add(event)
+        await s.flush()
+        message_id, event_id = message.id, event.id
+
+    headers = await headers_for(client, owner)
+    other = await headers_for(client, outsider)
+    base = f"/conversations/{conversation.id}/messages"
+    path = f"{base}/{message_id}"
+    [entry] = (await client.get(base, headers=headers)).json()
+    assert entry["image_available"] and entry["media_retry_available"]
+    assert entry["media_error"] == "openrouter_402" and "image_data" not in entry
+    photo = await client.get(f"{path}/image", headers=headers)
+    assert photo.content == image and photo.headers["Content-Type"] == "image/png"
+    assert photo.headers["Cache-Control"] == "private, no-store"
+    assert (await client.get(f"{path}/image", headers=other)).status_code == 404
+    assert (await client.post(f"{path}/retry-media", headers=other)).status_code == 404
+    assert (await client.post(f"{path}/retry-media", headers=headers)).status_code == 202
+    assert (await client.post(f"{path}/retry-media", headers=headers)).status_code == 409
+    assert len(queue.jobs) == 1 and queue.jobs[0][0] == "process_message_media"
+    async with AsyncSession(owner_engine) as s, s.begin():
+        message = await s.get(Message, message_id)
+        assert message.processed_at and message.media_event_id == event_id
+        assert message.transcription_status == TranscriptionStatus.PENDING
+        message.image_expires_at = datetime.now(UTC) - timedelta(days=1)
+    assert (await client.get(f"{path}/image", headers=headers)).status_code == 404
 
 
 async def test_intenciones_y_analisis_respetan_membresia_y_empresa(client, owner_engine) -> None:

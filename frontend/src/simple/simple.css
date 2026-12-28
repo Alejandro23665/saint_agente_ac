@@ -225,6 +225,15 @@
   flex-direction: column;
 }
 
+.simple-shell[data-workspace="inbox"] {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.simple-shell[data-workspace="inbox"] .simple-header { flex: none; }
+.simple-shell[data-workspace="inbox"] .simple-outlet { overflow: hidden; }
+
 /* Evitar enlaces de retorno duplicados dentro de Modo simple */
 .simple-shell .account-back.subnav-bar {
   justify-content: center;
@@ -740,6 +749,10 @@
 }
 
 @media (max-width: 700px) {
+  .simple-shell[data-workspace="inbox"] .simple-outlet {
+    margin-bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  }
+
   .simple-header-inner {
     padding: 10px 14px;
   }

@@ -6,9 +6,11 @@ import { clock } from "../lib/format";
 import { groupByDay, messageBody, senderLabel } from "../lib/messages";
 import { MESSAGE_STATUS, statusOf } from "../lib/status";
 import type { MessageList } from "../lib/useMessages";
+import { errorText } from "../lib/useResource";
 import { Alert } from "./Alert";
 import { Button } from "./Button";
 import { Spinner } from "./Feedback";
+import { MessagePhoto } from "./MessagePhoto";
 
 function VoiceNote({ conversationId, messageId }: { conversationId: string; messageId: string }) {
   const [loading, setLoading] = useState(false);
@@ -49,19 +51,37 @@ function VoiceNote({ conversationId, messageId }: { conversationId: string; mess
     );
 }
 
-function Bubble({ message, conversationId }: { message: Message; conversationId: string }) {
+function Bubble({ message, conversationId, refresh }: { message: Message; conversationId: string; refresh: () => Promise<void> }) {
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
   const outbound = message.direction === "outbound";
   const label = senderLabel(message);
   const body = messageBody(message);
   const status = outbound ? statusOf(MESSAGE_STATUS, message.status) : null;
   const kind = outbound ? `bubble-out bubble-${message.sender_type}` : "bubble-in";
   const extracted = message.transcript && ["image", "document"].includes(message.content_type);
+  const providerError = message.media_error === "openrouter_402";
+  const note = providerError ? "El proveedor de IA rechazó el procesamiento por facturación." : body.note;
+
+  async function retryMedia() {
+    setRetrying(true);
+    setRetryError(null);
+    try {
+      await inboxApi.retryMedia(conversationId, message.id);
+      await refresh();
+    } catch (reason) {
+      setRetryError(errorText(reason));
+    } finally {
+      setRetrying(false);
+    }
+  }
 
   return (
     <div className={outbound ? "msg msg-out" : "msg msg-in"}>
       {label && <span className="msg-label">{label}</span>}
       <div className={`bubble ${kind}`}>
         {body.media && <span className="msg-media">{body.media}</span>}
+        {message.image_available && <MessagePhoto conversationId={conversationId} messageId={message.id} />}
         {message.content_type === "audio" && message.audio_available && (
           <VoiceNote key={`${conversationId}/${message.id}`} conversationId={conversationId} messageId={message.id} />
         )}
@@ -72,7 +92,14 @@ function Bubble({ message, conversationId }: { message: Message; conversationId:
             <p>{message.transcript}</p>
           </details>
         )}
-        {body.note && <em className="msg-note">{body.note}</em>}
+        {note && <em className="msg-note">{note}</em>}
+        {message.media_retry_available && (
+          <Button small variant="ghost" busy={retrying} onClick={() => void retryMedia()}>
+            {message.content_type === "audio" ? "Reintentar transcripción" :
+              message.image_available ? "Reintentar análisis de foto" : "Recuperar foto"}
+          </Button>
+        )}
+        {retryError && <span className="msg-error" role="status">{retryError}</span>}
         {!body.media && !body.text && <em className="msg-note">Mensaje vacío</em>}
       </div>
       <span className="msg-meta">
@@ -168,10 +195,10 @@ export function MessageThread({ list, conversationId }: { list: MessageList; con
             )}
             {messages.length === 0 && !list.error && <p className="muted thread-empty">Todavía no hay mensajes en esta conversación.</p>}
             {groups.map((group) => (
-              <section key={group.key} aria-label={group.label}>
+              <section className="thread-day" key={group.key} aria-label={group.label}>
                 <h3 className="day">{group.label}</h3>
                 {group.messages.map((m) => (
-                  <Bubble key={m.id} message={m} conversationId={conversationId} />
+                  <Bubble key={m.id} message={m} conversationId={conversationId} refresh={list.reload} />
                 ))}
               </section>
             ))}
