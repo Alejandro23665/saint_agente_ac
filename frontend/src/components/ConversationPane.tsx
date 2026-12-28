@@ -4,7 +4,7 @@
  * Acciones: tomarla (el agente IA deja de contestar), devolverla al agente,
  * asignarla (dueño y administrador) y cerrarla. Se pone al día sola con los avisos de /events.
  */
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { inboxApi } from "../api/inbox";
@@ -24,10 +24,13 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Spinner, StatusPill } from "./Feedback";
 import { Icon } from "./Icon";
 import { MessageThread } from "./MessageThread";
+import { Modal } from "./Modal";
 import { ConversationInsights } from "./ConversationInsights";
 import { useToast } from "./Toast";
 
-type Dialog = "assign" | "close" | null;
+const CustomerProfile = lazy(() => import("./CustomerProfile").then((module) => ({ default: module.CustomerProfile })));
+
+type Dialog = "assign" | "close" | "customer" | null;
 
 export function ConversationPane({ id, backTo }: { id: string; backTo: string }) {
   const { session } = useAuth();
@@ -242,6 +245,13 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
             "Cerradas".
           </ConfirmDialog>
         )}
+        {dialog === "customer" && c && (
+          <Modal title="Ficha del cliente" wide onClose={() => setDialog(null)}>
+            <Suspense fallback={<Spinner label="Cargando ficha del cliente" />}>
+              <CustomerProfile key={c.contact.id} id={c.contact.id} onSaved={() => void refreshAll()} />
+            </Suspense>
+          </Modal>
+        )}
       </section>
 
       {c && infoOpen && (
@@ -273,6 +283,10 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
               </div>
               <ChannelBadge channel={c.channel} />
             </div>
+
+            {!c.contact.is_group && <Button small variant="secondary" icon="team" onClick={() => setDialog("customer")}>
+              Abrir ficha del cliente
+            </Button>}
 
             <ConversationInsights key={c.id} conversation={c} />
 

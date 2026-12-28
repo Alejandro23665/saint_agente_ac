@@ -53,6 +53,7 @@ class ContactOut(BaseModel):
     id: uuid.UUID
     name: str | None
     phone: str | None
+    is_group: bool = False
 
 
 class AssignedOut(BaseModel):
@@ -134,7 +135,10 @@ def _out(row: inbox.ConversationRow) -> ConversationOut:
         id=row.id,
         status=row.status.value,
         mode=row.mode.value,
-        contact=ContactOut(id=row.contact_id, name=row.contact_name, phone=row.contact_phone),
+        contact=ContactOut(
+            id=row.contact_id, name=row.contact_name, phone=row.contact_phone,
+            is_group=row.contact_is_group,
+        ),
         number_id=row.number_id,
         number_phone=row.number_phone,
         assigned=(

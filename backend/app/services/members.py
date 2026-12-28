@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -36,7 +36,7 @@ from app.core.auth_tokens import (
 from app.core.config import get_settings
 from app.core.security import hash_secret, new_secret
 from app.db.session import SessionFactory, tenant_session
-from app.models import Tenant, TenantInvitation, TenantMembership, User
+from app.models import Contact, Tenant, TenantInvitation, TenantMembership, User
 from app.models.enums import MembershipRole
 from app.services import audit, subscription
 from app.services.auth import InvalidCredentialsError, NewSession, open_session
@@ -436,6 +436,9 @@ async def remove_member(
             diff={"role": [target.role.value, None]},
             ip=ip,
         )
+        await session.execute(update(Contact).where(
+            Contact.tenant_id == member.tenant_id, Contact.owner_user_id == user_id,
+        ).values(owner_user_id=None))
         await session.delete(target)
 
 

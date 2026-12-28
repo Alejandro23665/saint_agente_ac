@@ -474,6 +474,8 @@ consulta [Comprensión multimedia](FASE1_MULTIMEDIA.md).
 Para clasificación, memoria y preferencias de comunicación, consulta
 [Inteligencia conversacional](FASE1_INTELIGENCIA_CONVERSACIONAL.md).
 
+El directorio y las fichas del Módulo 03 se describen en [CRM de clientes](FASE1_CRM.md).
+
 | Ruta | Qué hace |
 | --- | --- |
 | `GET /conversations` | La bandeja, la más reciente primero. Filtros: `status`, `mode`, `mine`, `number_id`, `q` (nombre o teléfono); página siguiente con `before` |

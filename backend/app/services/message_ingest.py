@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select, text, update
+from sqlalchemy import and_, case, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -187,6 +187,7 @@ async def upsert_contact(
     # El pushName de un mensaje fromMe es el nombre del dueño, no del cliente.
     # En un grupo, el pushName es de quien escribió, no del grupo.
     name = None if parsed.from_me or parsed.is_group else parsed.push_name
+    seen_at = None if parsed.from_me else (parsed.timestamp or func.now())
     stmt = insert(Contact).values(
         tenant_id=tenant_id,
         channel=channel,
@@ -196,12 +197,18 @@ async def upsert_contact(
         display_name=name,
         is_group=parsed.is_group,
         # La hora del mensaje, no la de procesarlo (puede procesarse con retraso).
-        last_seen_at=None if parsed.from_me else (parsed.timestamp or func.now()),
+        first_seen_at=seen_at if seen_at is not None else func.now(),
+        last_seen_at=seen_at,
     )
     stmt = stmt.on_conflict_do_update(
         index_elements=["tenant_id", "channel", "external_id"],
         set_={
             "display_name": func.coalesce(stmt.excluded.display_name, Contact.display_name),
+            "first_seen_at": case(
+                (stmt.excluded.last_seen_at.is_(None), Contact.first_seen_at),
+                (Contact.last_seen_at.is_(None), stmt.excluded.first_seen_at),
+                else_=func.least(Contact.first_seen_at, stmt.excluded.first_seen_at),
+            ),
             # GREATEST ignora NULL y nunca retrocede si llega antes un mensaje más viejo.
             "last_seen_at": func.greatest(stmt.excluded.last_seen_at, Contact.last_seen_at),
         },

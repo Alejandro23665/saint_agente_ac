@@ -310,7 +310,7 @@ export interface Conversation {
   id: string;
   status: ConversationStatus;
   mode: ConversationMode;
-  contact: { id: string; name: string | null; phone: string | null };
+  contact: { id: string; name: string | null; phone: string | null; is_group?: boolean };
   number_id: string;
   number_phone: string | null;
   assigned: { user_id: string; name: string | null } | null;

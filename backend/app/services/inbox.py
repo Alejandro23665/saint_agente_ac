@@ -87,6 +87,7 @@ class ConversationRow:
     channel: Channel = Channel.WHATSAPP
     needs_followup: bool = False
     handoff_note: str | None = None
+    contact_is_group: bool = False
     summary: str | None = None
     intelligence: dict[str, Any] | None = None
     analysis_due_at: datetime | None = None
@@ -168,8 +169,8 @@ def _conversation_query() -> Select:
             Conversation.status,
             Conversation.mode,
             Contact.id,
-            Contact.display_name,
-            Contact.phone_e164,
+            func.coalesce(Contact.crm_name, Contact.display_name),
+            func.coalesce(Contact.crm_phone, Contact.phone_e164),
             ChannelInstance.id,
             ChannelInstance.display_identifier,
             Conversation.assigned_user_id,
@@ -182,6 +183,7 @@ def _conversation_query() -> Select:
             ChannelInstance.channel,
             Conversation.needs_followup,
             last_handoff.c.note,
+            Contact.is_group,
         )
         .join(Contact, Contact.id == Conversation.contact_id)
         .join(ChannelInstance, ChannelInstance.id == Conversation.channel_instance_id)
@@ -230,9 +232,14 @@ async def list_conversations(
         escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"
         digits = "".join(c for c in term if c.isdigit())
-        conditions = [Contact.display_name.ilike(pattern, escape="\\")]
+        conditions = [
+            Contact.display_name.ilike(pattern, escape="\\"),
+            Contact.crm_name.ilike(pattern, escape="\\"),
+        ]
         if len(digits) >= 3:
-            conditions.append(Contact.phone_e164.contains(digits))
+            conditions.extend([
+                Contact.phone_e164.contains(digits), Contact.crm_phone.contains(digits),
+            ])
         if channel == Channel.INSTAGRAM or search_messages:
             conditions.append(Contact.external_id.ilike(pattern, escape="\\"))
         if search_messages:

@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 
 import { App } from "../App";
 import { storeSession } from "../api/client";
+import type { Customer } from "../api/crm";
 import type { Conversation, Message } from "../api/types";
 import { SessionProvider } from "../auth/session";
 import { ToastProvider } from "../components/Toast";
@@ -57,6 +58,7 @@ interface World {
   messages: Message[];
   failReply: boolean;
   calls: { method: string; url: string; body: unknown }[];
+  customer?: Customer;
 }
 
 function world(conv: Conversation, messages: Message[] = []): World {
@@ -88,6 +90,12 @@ function fakeApi(role: string, w: World) {
     if (u.pathname === "/events") return new Response(null, { status: 503 });
     if (u.pathname === "/tenant/members") return json(200, MEMBERS);
     if (u.pathname === "/conversations" && method === "GET") return json(200, [w.conv]);
+    if (w.customer) {
+      if (u.pathname === "/customers/fields" || u.pathname === "/customers/tags") return json(200, []);
+      if (u.pathname === "/customers") return json(200, { items: [w.customer], after: null });
+      if (u.pathname === `/customers/${w.customer.id}`) return json(200, w.customer);
+      if (u.pathname === `/customers/${w.customer.id}/conversations`) return json(200, { items: [w.conv], after: null });
+    }
 
     const action = /^\/conversations\/c1(\/messages|\/take|\/release|\/assign|\/close)?$/.exec(u.pathname);
     if (action) {
@@ -127,9 +135,9 @@ function fakeApi(role: string, w: World) {
   });
 }
 
-function renderConversation() {
+function renderConversation(path = "/bandeja/c1") {
   return render(
-    <MemoryRouter initialEntries={["/bandeja/c1"]}>
+    <MemoryRouter initialEntries={[path]}>
       <SessionProvider>
         <ToastProvider>
           <App />
@@ -175,6 +183,44 @@ test("la conversación muestra quién escribió cada mensaje y cómo va lo envia
   expect(within(log).getByText("Foto")).toBeInTheDocument();
   expect(within(log).getByText("mira cómo quedó")).toBeInTheDocument();
 });
+
+const CUSTOMER: Customer = {
+  id: "k1", name: "María del CRM", phone: "+584121111111", email: "maria@example.test",
+  company: "Panadería Central", origin: "whatsapp", status: "customer", owner_user_id: "u2",
+  last_seen_at: "2026-11-16T12:00:00Z", first_seen_at: "2026-11-10T10:00:00Z", location: "Caracas",
+  consent: "withdrawn", consent_at: "2026-11-16T12:00:00Z", consent_evidence: null,
+  preferred_channel: "whatsapp", ai_context_allowed: false, tags: [], values: {}, duplicates: [],
+};
+
+test("abre la ficha del cliente y su historial desde la conversación", async () => {
+  const w = { ...world(conversation(), [msg(1)]), customer: CUSTOMER };
+  fakeApi("agent", w);
+  renderConversation();
+  const user = userEvent.setup();
+  const [details] = await within(await pane()).findAllByRole("button", { name: "Información del cliente" });
+  if (details.getAttribute("aria-expanded") === "false") await user.click(details);
+  await user.click(await screen.findByRole("button", { name: "Abrir ficha del cliente" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Ficha del cliente" }));
+  expect(await dialog.findByRole("heading", { name: "María del CRM" }, { timeout: 5000 })).toBeInTheDocument();
+  expect(dialog.getByText("Baja registrada")).toBeInTheDocument();
+  await user.click(dialog.getByRole("button", { name: "Historial" }));
+  expect(await dialog.findByRole("link", { name: /Conversación del/ })).toHaveAttribute("href", "/historial/c1");
+}, 15000);
+
+test("filtra los clientes y navega a su ficha", async () => {
+  const w = { ...world(conversation()), customer: CUSTOMER };
+  fakeApi("owner", w);
+  renderConversation("/clientes");
+  const user = userEvent.setup();
+  await user.type(await screen.findByRole("searchbox", { name: "Buscar clientes" }, { timeout: 5000 }), "Panadería");
+  await user.selectOptions(screen.getByRole("combobox", { name: "Origen" }), "whatsapp");
+  await waitFor(() => expect(w.calls.some((call) => {
+    const params = new URL(call.url, "http://panel.test").searchParams;
+    return params.get("q") === "Panadería" && params.get("origin") === "whatsapp";
+  })).toBe(true));
+  await user.click(await screen.findByRole("link", { name: /María del CRM/ }));
+  expect(await screen.findByRole("heading", { name: "María del CRM" })).toBeInTheDocument();
+}, 15000);
 
 test("contestar: Enter envía, la conversación pasa a persona y el aviso desaparece", async () => {
   const w = world(conversation(), [msg(1, { text: "Hola" })]);

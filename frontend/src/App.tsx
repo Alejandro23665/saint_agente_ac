@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import { useAuth } from "./auth/session";
@@ -25,6 +26,8 @@ import { Usage } from "./pages/Usage";
 import { CatalogChatBuilder } from "./saint/CatalogChatBuilder";
 import { SaintOnboarding } from "./saint/SaintOnboarding";
 import { SimpleHome } from "./simple/SimpleHome";
+
+const Customers = lazy(() => import("./pages/Customers").then((module) => ({ default: module.Customers })));
 
 function Splash() {
   return (
@@ -104,6 +107,7 @@ export function App() {
         </Route>
         <Route path="numeros" element={<Numbers />} />
         <Route path="bandeja/:id?" element={<Inbox />} />
+        <Route path="clientes/:id?" element={<Suspense fallback={<Splash />}><Customers /></Suspense>} />
         <Route path="historial/:id?" element={<History />} />
         <Route path="agente" element={<AgentFrame />}>
           <Route index element={<AgentHub />} />

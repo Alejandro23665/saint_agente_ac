@@ -271,6 +271,11 @@ export function SimpleHome() {
             {openCount > 0 && <span className="simple-action-sub">{openCount} abiertas</span>}
           </Link>
 
+          <Link to="/clientes" className="simple-action">
+            <span className="simple-circle simple-circle-blue"><Icon name="team" size={26} /></span>
+            <span className="simple-action-label">Clientes</span>
+          </Link>
+
           <button type="button" className="simple-action" onClick={() => setOrdersOpen(true)}>
             <span className="simple-circle simple-circle-violet">
               <Icon name="package" size={26} />

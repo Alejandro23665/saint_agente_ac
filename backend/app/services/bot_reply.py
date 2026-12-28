@@ -46,6 +46,7 @@ from app.services import (
     catalog,
     conversation_intelligence,
     conversation_signals,
+    crm,
     hours,
     inbound_media,
     knowledge,
@@ -231,6 +232,7 @@ async def answer_conversation(
             )
         )
         catalog_context = catalog.render_catalog_context(catalog_items)
+        customer_context = await crm.agent_context(session, conversation)
         tools = agents.build_tools(agent)
         history = await agents.build_history(session, conversation_id)
         question = "\n".join(agents.message_content(message) for message in fresh)[-24_000:]
@@ -265,6 +267,7 @@ async def answer_conversation(
         handoff_instructions=agent_handoff,
         business_context=business_context,
         catalog_context=catalog_context,
+        customer_context=customer_context,
     )
     reply: LLMReply | None = None
     try:

@@ -10,6 +10,7 @@ from app.models.catalog_item import CatalogItem
 from app.models.channel_instance import ChannelInstance
 from app.models.contact import Contact
 from app.models.conversation import Conversation
+from app.models.crm import CRMActivity, CRMContactTag, CRMField, CRMTag
 from app.models.external_data_source import ExternalDataSource
 from app.models.handoff_event import HandoffEvent
 from app.models.knowledge_chunk import KnowledgeChunk
@@ -33,6 +34,10 @@ __all__ = [
     "ChannelInstance",
     "Contact",
     "Conversation",
+    "CRMActivity",
+    "CRMContactTag",
+    "CRMField",
+    "CRMTag",
     "ExternalDataSource",
     "HandoffEvent",
     "KnowledgeChunk",

@@ -109,6 +109,8 @@ async def record_preference(
         )
         .values(
             opted_out_at=received_at if opted_out else None,
+            opted_in_at=None if opted_out else received_at,
+            consent_evidence="Solicitud explícita recibida en el canal.",
             communication_updated_at=received_at,
             communication_message_id=message_id,
         )
