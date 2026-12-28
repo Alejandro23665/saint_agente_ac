@@ -89,7 +89,7 @@ test("con un solo negocio entra directo al inicio con sus datos", async () => {
   await user.type(screen.getByLabelText("Contraseña"), "una-clave-larga");
   await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
   expect(await screen.findByRole("heading", { name: "¡Hola, Andre!" })).toBeInTheDocument();
-  expect(await screen.findByText("En línea")).toBeInTheDocument();
+  expect(await screen.findByText("WhatsApp conectado")).toBeInTheDocument();
 });
 
 test("con varios negocios pide elegir uno", async () => {

@@ -20,14 +20,16 @@ from sqlalchemy import select
 
 from app.api.auth import Factory, client_ip, current_member
 from app.core.config import get_settings
+from app.core.rate_limit import enforce_rate_limit, redis_from
 from app.db.session import tenant_session
 from app.integrations.embeddings import OpenRouterEmbedder
 from app.integrations.llm import LLMError, build_llm
 from app.models import Tenant
-from app.services import agent_settings, agents, audit, knowledge, members
+from app.services import agent_settings, agents, audit, knowledge, members, usage
 from app.services.agent_settings import MAX_HANDOFF, MAX_INSTRUCTIONS, MAX_RULES
 from app.services.conversation_intelligence import INTENTS, categories_for
 from app.services.members import Member, can_edit_tenant
+from app.services.subscription import can_bot_answer
 
 router = APIRouter(tags=["agente y horario"])
 
@@ -351,3 +353,50 @@ async def set_hours(
     except ERRORS as exc:
         raise _http_error(exc) from exc
     return _hours_out(member, info)
+
+class PanelQuestion(BaseModel):
+    question: str = Field(min_length=1, max_length=300)
+
+
+@router.post("/agent/navigate")
+async def navigate_panel(
+    body: PanelQuestion, member: CurrentMember, factory: Factory, request: Request
+) -> dict[str, str]:
+    """La IA solo propone un destino. La interfaz comprueba el rol y pide confirmación."""
+    await enforce_rate_limit(
+        redis_from(request), scope="panel_guide", key=str(member.user_id), limit=12
+    )
+    choices = (
+        "conversaciones historial clientes reglas calidad agente personalidad intenciones "
+        "contenido catalogo fuentes cuenta negocio horario whatsapp instagram equipo ajustes "
+        "consumo pendientes resumen ficha borrador asignar cerrar tomar devolver desconocido"
+    )
+    async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        tenant = await session.get_one(Tenant, member.tenant_id)
+        if not await can_bot_answer(session, tenant):
+            raise HTTPException(403, "La asistencia IA está pausada por suscripción.")
+        model = (await agents.ensure_default_agent(session, member.tenant_id)).model
+    llm = build_llm(get_settings())
+    if llm is None:
+        raise HTTPException(503, "La asistencia con IA no está configurada.")
+    try:
+        reply = await llm.reply(
+            model=model,
+            system=(
+                "Clasifica una petición del operador de Saint. Devuelve solo una clave exacta "
+                "de la lista. Usa borrador para redactar una respuesta, ficha para el cliente "
+                "actual y desconocido si no hay opción válida. Opciones: " + choices
+            ),
+            messages=[{"role": "user", "content": body.question}],
+        )
+    except LLMError as exc:
+        raise HTTPException(502, "No se pudo consultar la IA.") from exc
+    finally:
+        await llm.aclose()
+    async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        await usage.record(
+            session, member.tenant_id, llm_input_tokens=reply.input_tokens,
+            llm_output_tokens=reply.output_tokens,
+        )
+    key = reply.text.strip().lower()
+    return {"intent": key if key in choices.split() else "desconocido"}

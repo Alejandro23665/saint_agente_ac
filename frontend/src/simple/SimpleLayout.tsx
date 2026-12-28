@@ -1,7 +1,7 @@
 /**
  * Layout principal de Saint (interfaz simple y limpia).
  *
- * Encabezado horizontal con logo, negocio, notificaciones, perfil y cierre de sesión,
+ * Encabezado horizontal con navegación, negocio, notificaciones, perfil y cierre de sesión,
  * más barra inferior en móvil.
  */
 import { useEffect, useRef, useState } from "react";
@@ -9,12 +9,14 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { initials, useAuth } from "../auth/session";
 import { Icon } from "../components/Icon";
-import { Logo } from "../components/Logo";
+import { useSpace } from "./Workspace";
 import { useDashboard, useInboxCounts } from "../layout/dashboard";
 import "./simple.css";
+import "./workspace.css";
 
 export function SimpleLayout() {
   const { session, logout } = useAuth();
+  const { find, look } = useSpace();
   const { pathname } = useLocation();
   const { numbers, instagram, tenant } = useDashboard();
   const counts = useInboxCounts();
@@ -26,9 +28,7 @@ export function SimpleLayout() {
     if (!notifOpen) return;
     const onClose = (event: MouseEvent | KeyboardEvent) => {
       if (
-        event instanceof KeyboardEvent
-          ? event.key === "Escape"
-          : !notifRef.current?.contains(event.target as Node)
+        event instanceof KeyboardEvent ? event.key === "Escape" : !notifRef.current?.contains(event.target as Node)
       ) {
         setNotifOpen(false);
       }
@@ -45,6 +45,15 @@ export function SimpleLayout() {
 
   const inInbox = /^\/(bandeja|historial)(\/|$)/.test(pathname);
   const isHome = pathname === "/" || pathname === "";
+  const parent = pathname.startsWith("/agente/catalogo/")
+    ? ["/agente/catalogo", "Catálogo"]
+    : pathname.startsWith("/agente/")
+      ? ["/agente", "Mi agente"]
+      : pathname.startsWith("/cuenta/")
+        ? ["/cuenta", "Cuenta"]
+        : pathname.startsWith("/clientes/")
+          ? ["/clientes", "Clientes"]
+          : ["/", "Inicio"];
   const waiting = counts?.waiting ?? 0;
   const waConnected = Array.isArray(numbers) && numbers.some((n) => n.status === "open");
   const igConnected = Array.isArray(instagram) && instagram.some((a) => a.status === "open");
@@ -56,28 +65,41 @@ export function SimpleLayout() {
       <header className="simple-header">
         <div className="simple-header-inner">
           <div className="simple-brand-group">
-            {inInbox ? (
-              <Link to="/" className="pane-back" aria-label="Volver al inicio">
-                <Icon name="arrowLeft" size={16} /> Inicio
-              </Link>
+            {isHome ? (
+              <button type="button" className="btn-icon" aria-label="Abrir menú" onClick={() => find()}>
+                <Icon name="menu" />
+              </button>
             ) : (
-              <Link to="/" aria-label="Inicio de Saint" style={{ textDecoration: "none" }}>
-                <Logo width={92} />
+              <Link to={parent[0]} className="pane-back" aria-label={"Volver a " + parent[1]}>
+                <Icon name="arrowLeft" size={16} /> {parent[1]}
               </Link>
             )}
             <span className="simple-brand-divider" aria-hidden="true" />
-            <span className="simple-biz-name">{session.active_tenant.name}</span>
-            {!isHome && !inInbox && (
-              <Link to="/" className="simple-back-pill" aria-label="Volver al inicio">
-                <Icon name="arrowLeft" size={15} />
-                <span>Inicio</span>
+            {session.tenants.length > 1 ? (
+              <Link to="/elegir-negocio" className="simple-biz-name">
+                {session.active_tenant.name}
+                <Icon name="chevronDown" size={14} />
               </Link>
+            ) : (
+              <span className="simple-biz-name">{session.active_tenant.name}</span>
             )}
           </div>
+          {!isHome && (
+            <button className="global-find" onClick={() => find()} aria-label="Buscar o preguntarle a Saint">
+              <Icon name="search" size={17} />
+              <span>Buscar o preguntarle a Saint…</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+          )}
 
           <div className="simple-header-actions" data-tour="header">
             {session.user.is_platform_admin && (
-              <Link to="/admin" className="simple-mode-pill" title="Panel Superadmin" style={{ textDecoration: "none" }}>
+              <Link
+                to="/admin"
+                className="simple-mode-pill"
+                title="Panel Superadmin"
+                style={{ textDecoration: "none" }}
+              >
                 <Icon name="shield" size={15} />
                 <span>Admin</span>
               </Link>
@@ -97,11 +119,7 @@ export function SimpleLayout() {
               {notifOpen && (
                 <div className="simple-popover" role="region" aria-label="Notificaciones">
                   <h3>Notificaciones</h3>
-                  <Link
-                    to="/bandeja"
-                    className="simple-popover-item"
-                    onClick={() => setNotifOpen(false)}
-                  >
+                  <Link to="/bandeja" className="simple-popover-item" onClick={() => setNotifOpen(false)}>
                     <span>
                       {waiting > 0
                         ? `${waiting} conversaciones esperan respuesta`
@@ -109,11 +127,7 @@ export function SimpleLayout() {
                     </span>
                     <Icon name="chevronRight" size={15} />
                   </Link>
-                  <Link
-                    to="/cuenta/telefono"
-                    className="simple-popover-item"
-                    onClick={() => setNotifOpen(false)}
-                  >
+                  <Link to="/cuenta/telefono" className="simple-popover-item" onClick={() => setNotifOpen(false)}>
                     <span>
                       {waConnected || igConnected
                         ? "Canales conectados y activos"
@@ -122,11 +136,7 @@ export function SimpleLayout() {
                     <Icon name="chevronRight" size={15} />
                   </Link>
                   {botPaused && (
-                    <Link
-                      to="/consumo"
-                      className="simple-popover-item"
-                      onClick={() => setNotifOpen(false)}
-                    >
+                    <Link to="/consumo" className="simple-popover-item" onClick={() => setNotifOpen(false)}>
                       <span>El agente IA está en pausa (ver plan)</span>
                       <Icon name="alertTriangle" size={15} />
                     </Link>
@@ -135,12 +145,12 @@ export function SimpleLayout() {
               )}
             </div>
 
-            <Link
-              to="/ajustes"
-              className="simple-avatar-btn"
-              title={`${session.user.full_name} · Perfil`}
-            >
-              <span className="simple-avatar-circle">{initials(session.user.full_name)}</span>
+            <Link to="/ajustes" className="simple-avatar-btn" title={`${session.user.full_name} · Perfil`}>
+              {look.photo ? (
+                <img className="profile-photo" src={look.photo} alt="" />
+              ) : (
+                <span className="simple-avatar-circle">{initials(session.user.full_name)}</span>
+              )}
               <span className="simple-avatar-name">{session.user.full_name.split(" ")[0]}</span>
             </Link>
 

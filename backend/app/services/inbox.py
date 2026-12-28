@@ -199,6 +199,7 @@ async def list_conversations(
     status: ConversationStatus | None = ConversationStatus.OPEN,
     mode: ConversationMode | None = None,
     mine: bool = False,
+    waiting: bool = False,
     number_id: uuid.UUID | None = None,
     channel: Channel | None = None,
     search: str | None = None,
@@ -223,6 +224,8 @@ async def list_conversations(
         query = query.where(ChannelInstance.channel == channel)
     if mode is not None:
         query = query.where(Conversation.mode == mode)
+    if waiting:
+        query = query.where(_waiting_reply())
     if mine:
         query = query.where(Conversation.assigned_user_id == member.user_id)
     if number_id is not None:
