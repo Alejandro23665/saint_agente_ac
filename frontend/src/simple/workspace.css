@@ -124,43 +124,218 @@
   color: var(--muted);
 }
 .work-home {
-  width: min(100%, 868px);
-  margin: 0 auto;
-  padding: clamp(32px, 8vh, 94px) 28px 100px;
+  --home-width: min(1100px, 100% - 2 * clamp(16px, 5vw, 56px));
+  padding-bottom: 40px;
   color: var(--ink);
 }
-.work-home h1 {
-  font-size: clamp(26px, 3vw, 38px);
-  letter-spacing: -0.04em;
-  line-height: 1.25;
-  color: var(--navy);
-  margin: 0 0 24px;
+.work-home > :is(section, .home-suggestions, .work-status),
+.home-hero > :is(h1, .home-find) {
+  width: var(--home-width);
+  margin-inline: auto;
+}
+.home-hero {
+  position: relative;
+  isolation: isolate;
+  padding-top: clamp(24px, 3vw, 42px);
+}
+.home-hero-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  overflow: hidden;
+  background: var(--intense);
+  border-radius: 0 0 20px 20px;
+}
+.home-hero-art::before,
+.home-hero-art::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 33%;
+  height: 175%;
+  top: 25%;
+  right: 5%;
+  transform: skewX(-36deg) rotate(-18deg);
+  border-radius: 44px;
+  background: linear-gradient(155deg, #ffffff55, #ffffff06 42%, transparent 65%);
+  box-shadow: inset 1px 1px 1px #ffffff50;
+  pointer-events: none;
+}
+.home-hero-art::after {
+  right: 0;
+  top: -20%;
+  transform: skewX(-27deg) rotate(12deg);
+}
+.simple-shell .work-home .home-hero h1 {
+  font-size: clamp(30px, 4vw, 48px);
+  letter-spacing: -0.045em;
+  line-height: 1.15;
+  color: var(--surface);
+  margin-bottom: clamp(4px, 1.4vw, 20px);
+  overflow-wrap: anywhere;
 }
 .work-home h2 {
-  font-size: 19px;
-  letter-spacing: -0.02em;
+  font-size: clamp(18px, 2vw, 24px);
+  letter-spacing: -0.035em;
+  line-height: 1.3;
   margin: 0 0 16px;
 }
-.work-home section {
-  margin: 38px 0;
+.work-home > section {
+  margin-top: 32px;
 }
 .home-find {
-  width: 100%;
-  padding: 16px 20px;
+  padding: 13px 18px;
   background: var(--surface);
   justify-content: space-between;
-  border-color: var(--line-strong);
-  font-size: 17px;
-  margin-bottom: 16px;
+  border-radius: var(--radius-lg);
+  font-size: clamp(16px, 1.5vw, 20px);
+  overflow-wrap: anywhere;
+  transform: translateY(16px);
+  box-shadow: 0 5px 15px #092b6826, 0 2px 4px #092b6812;
 }
 .home-find svg {
   background: var(--intense);
   color: var(--surface);
-  border-radius: 8px;
-  padding: 6px;
-  width: 32px;
-  height: 32px;
+  border-radius: 10px;
+  padding: 9px;
+  width: 42px;
+  height: 42px;
   flex: none;
+}
+.home-find:focus-visible {
+  outline: 3px solid var(--intense);
+  outline-offset: -5px;
+}
+.home-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 34px;
+}
+.home-suggestions a {
+  padding: 8px 17px;
+  border-radius: 24px;
+  background: var(--ice);
+  font-weight: 700;
+}
+.home-shortcuts {
+  display: grid;
+  grid-template-columns: minmax(260px, 2.7fr) repeat(5, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+.home-shortcuts > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 9px;
+  min-height: 100px;
+  padding: 12px 8px;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  position: relative;
+  color: var(--navy);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.home-shortcuts > :nth-child(n+3)::before {
+  content: "";
+  position: absolute;
+  inset: 20% auto 20% 0;
+  border-left: 1px solid var(--line);
+}
+.home-shortcuts svg {
+  color: var(--intense);
+  flex-shrink: 0;
+}
+.home-shortcuts .home-inbox {
+  flex-direction: row;
+  gap: 18px;
+  text-align: left;
+  background: var(--ice);
+  font-size: 17px;
+}
+.home-inbox span {
+  border-left: 1px solid var(--ice-strong);
+  padding-left: 18px;
+}
+.home-inbox small {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.home-shortcuts > :hover {
+  background: var(--surface-hover);
+}
+.home-suggestions a:hover,
+.home-shortcuts .home-inbox:hover {
+  background: var(--ice-strong);
+}
+.work-status [data-disconnected="true"]::before {
+  content: "";
+  display: inline-block;
+  margin-right: 9px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #f5a512;
+}
+@media (max-width: 960px) {
+  .home-shortcuts {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .home-shortcuts .home-inbox {
+    grid-column: 1 / -1;
+    min-height: 78px;
+  }
+}
+@media (max-width: 620px) {
+  .home-find {
+    padding: 10px 12px;
+  }
+  .home-find svg {
+    width: 36px;
+    height: 36px;
+    padding: 6px;
+  }
+  .home-suggestions {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .home-suggestions a {
+    padding: 8px 12px;
+  }
+  .home-shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 0;
+    gap: 8px;
+    box-shadow: none;
+  }
+  .home-shortcuts > * {
+    border: 1px solid var(--line);
+    min-height: 84px;
+  }
+  .home-shortcuts > :nth-child(n+3)::before {
+    display: none;
+  }
+  .home-shortcuts button {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    min-height: 46px;
+  }
+  .home-shortcuts button svg {
+    width: 20px;
+    height: 20px;
+  }
 }
 .home-find:hover,
 .global-find:hover {
@@ -194,7 +369,8 @@
   color: var(--muted);
 }
 .work-status {
-  padding-top: 18px;
+  margin-top: 20px;
+  padding-top: 14px;
   border-top: 1px solid var(--line);
   font-size: 13px;
 }
@@ -237,17 +413,11 @@
   background: var(--surface-hover);
   text-decoration: none;
 }
-.work-home .simple-checklist-card,
 .simple-shell .card,
 .simple-shell .account-card {
   box-shadow: none;
   border-color: var(--line);
   border-radius: 9px;
-}
-.work-home .simple-checklist-card {
-  background: var(--surface);
-  border: 0;
-  padding: 0;
 }
 .finder {
   display: grid;
@@ -360,9 +530,6 @@
   .simple-shell .simple-mode-pill {
     padding: 5px;
   }
-  .work-home {
-    padding: 30px 18px 100px;
-  }
   .resume-chat {
     grid-template-columns: 1fr auto;
     gap: 4px;
@@ -371,8 +538,11 @@
     grid-row: 2;
     grid-column: 1/-1;
   }
-  .work-home section {
-    margin: 26px 0;
+  .work-home {
+    padding-bottom: 100px;
+  }
+  .work-home > section {
+    margin-top: 26px;
   }
   .work-links {
     gap: 10px 14px;
