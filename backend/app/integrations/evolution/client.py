@@ -6,6 +6,7 @@ Ejemplo:
         qr = await evo.get_qr(nuevo.name)
 """
 
+import base64
 import secrets
 from dataclasses import dataclass
 from types import TracebackType
@@ -23,6 +24,7 @@ from app.integrations.evolution.schemas import (
     QrCode,
     SentMessage,
 )
+from app.integrations.inbound_media import MediaError, bounded_body, check_status
 
 # Crear una instancia tarda ~5 s: Evolution espera a que Baileys genere el primer QR.
 DEFAULT_TIMEOUT = httpx.Timeout(20.0, connect=5.0)
@@ -224,6 +226,29 @@ class EvolutionClient:
             "POST", f"/message/sendText/{_path(name)}", json={"number": to, "text": text}
         )
         return SentMessage.model_validate(data)
+
+    async def download_media(
+        self, name: str, external_id: str, max_bytes: int
+    ) -> tuple[bytes, str, str | None]:
+        # Evolution obtiene la referencia desde su mensaje persistido. Solo enviamos su ID.
+        async with self._http.stream(
+            "POST", f"/chat/getBase64FromMediaMessage/{_path(name)}",
+            json={"message": {"key": {"id": external_id}}, "convertToMp4": False},
+            headers={"Accept-Encoding": "identity"},
+        ) as response:
+            check_status(response, "evolution")
+            encoded = await bounded_body(response, 4 * ((max_bytes + 2) // 3) + 8192)
+        try:
+            body = httpx.Response(200, content=encoded).json()
+            data = base64.b64decode(body["base64"], validate=True)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise MediaError("evolution_format") from exc
+        if len(data) > max_bytes:
+            raise MediaError("download_limits")
+        mime, filename = body.get("mimetype"), body.get("fileName")
+        return data, mime if isinstance(mime, str) else "", (
+            filename if isinstance(filename, str) else None
+        )
 
     async def logout(self, name: str) -> None:
         """Desvincula el teléfono; la instancia queda creada y puede pedir otro QR."""

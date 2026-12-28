@@ -19,9 +19,11 @@ from app.core.queue import (
     AI_QUEUE,
     EMBED_KNOWLEDGE_SOURCE,
     INGEST_QUEUE,
+    PROCESS_MESSAGE_MEDIA,
     PROCESS_WEBHOOK_EVENT,
     REPLY_TO_CONVERSATION,
     SEND_OUTBOUND_MESSAGE,
+    enqueue_message_media,
     enqueue_outbound,
     enqueue_reply,
     enqueue_webhook_event,
@@ -31,8 +33,10 @@ from app.db.session import build_engine
 from app.integrations.embeddings import OpenRouterEmbedder
 from app.integrations.evolution import EvolutionClient
 from app.integrations.facebook import FacebookClient
+from app.integrations.inbound_media import OpenRouterMedia
 from app.integrations.instagram import InstagramClient
 from app.integrations.llm import build_llm
+from app.services import agents, conversation_intelligence, inbound_media
 from app.services.bot_reply import (
     DEBOUNCE_SECONDS,
     ReplyOutcome,
@@ -71,6 +75,10 @@ async def startup(ctx: dict[str, Any]) -> None:
     settings = get_settings()
     # Igual que la API: sin claves o con configuración insegura, el worker no arranca.
     settings.check_startup()
+    # Las URLs de adjuntos de Meta contienen firmas privadas.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+    logging.getLogger("pypdf").setLevel(logging.CRITICAL)
     ctx["engine"] = build_engine(settings.database_url)
     ctx["factory"] = async_sessionmaker(ctx["engine"], expire_on_commit=False)
     ctx["evolution"] = EvolutionClient.from_settings(settings)
@@ -92,11 +100,15 @@ async def startup(ctx: dict[str, Any]) -> None:
     # Sin OPENROUTER_API_KEY queda en None: el conocimiento subido queda 'failed' con el
     # aviso, y se reintenta desde el panel cuando la clave esté.
     ctx["embedder"] = OpenRouterEmbedder.from_settings(settings)
+    key = settings.openrouter_api_key.get_secret_value()
+    ctx["media_ai"] = (
+        OpenRouterMedia(key, settings.transcription_model, settings.vision_model) if key else None
+    )
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:
     await ctx["evolution"].aclose()
-    for name in ("instagram", "facebook"):
+    for name in ("instagram", "facebook", "media_ai"):
         if ctx.get(name) is not None:
             await ctx[name].aclose()
     if ctx.get("llm") is not None:
@@ -112,6 +124,8 @@ async def process_webhook_event(ctx: dict[str, Any], event_id: str, tenant_id: s
         raise Retry(defer=RETRY_BASE_SECONDS * 2 ** (result.attempts - 1))
     if result.outcome == Outcome.PROCESSED:
         await _notify_panel(ctx, uuid.UUID(tenant_id), result)
+    if result.media_message_id is not None:
+        await enqueue_message_media(ctx["redis"], result.media_message_id, uuid.UUID(tenant_id))
     if result.reply_conversation_id is not None:
         # Mensaje nuevo del cliente: la respuesta sale dentro de 15 s si no escribe más.
         # Si ya había una respuesta programada para este chat, no se crea otra.
@@ -119,6 +133,22 @@ async def process_webhook_event(ctx: dict[str, Any], event_id: str, tenant_id: s
             ctx["redis"], result.reply_conversation_id, uuid.UUID(tenant_id), DEBOUNCE_SECONDS
         )
     return result.outcome.value
+
+
+async def process_message_media(ctx: dict[str, Any], message_id: str, tenant_id: str) -> None:
+    tenant = uuid.UUID(tenant_id)
+
+    async def notify(conversation_id: uuid.UUID) -> None:
+        await events.publish(
+            ctx["redis"], tenant, events.CONVERSATION_CHANGED, conversation_id=conversation_id
+        )
+
+    retry_in = await inbound_media.process_media(
+        uuid.UUID(message_id), tenant, ctx["evolution"], ctx.get("media_ai"), notify,
+        factory=ctx["factory"],
+    )
+    if retry_in is not None:
+        raise Retry(defer=retry_in)
 
 
 async def _notify_panel(ctx: dict[str, Any], tenant_id: uuid.UUID, result: Result) -> None:
@@ -158,9 +188,21 @@ async def send_outbound_message(ctx: dict[str, Any], message_id: str, tenant_id:
 
 
 async def reply_to_conversation(ctx: dict[str, Any], conversation_id: str, tenant_id: str) -> str:
+    conversation = uuid.UUID(conversation_id)
+    tenant = uuid.UUID(tenant_id)
+    settings = get_settings()
+    updated = await conversation_intelligence.analyze_due(
+        conversation, tenant, ctx.get("llm"),
+        model=settings.llm_model if settings.llm_provider == "openrouter" else agents.DEFAULT_MODEL,
+        factory=ctx["factory"],
+    )
+    if updated:
+        await events.publish(
+            ctx["redis"], tenant, events.CONVERSATION_CHANGED, conversation_id=conversation,
+        )
     result = await answer_conversation(
-        uuid.UUID(conversation_id),
-        uuid.UUID(tenant_id),
+        conversation,
+        tenant,
         llm=ctx.get("llm"),
         embedder=ctx.get("embedder"),
         factory=ctx["factory"],
@@ -202,10 +244,16 @@ async def embed_knowledge_source(ctx: dict[str, Any], source_id: str, tenant_id:
 async def requeue_stuck_events(ctx: dict[str, Any]) -> int:
     """Cada minuto: vuelve a encolar avisos, respuestas y envíos que quedaron sin encolar."""
     queued = 0
+    for message_id, tenant_id in await inbound_media.find_pending_media(factory=ctx["factory"]):
+        queued += await enqueue_message_media(ctx["redis"], message_id, tenant_id)
     for event_id, tenant_id in await find_stuck_events(factory=ctx["factory"]):
         queued += await enqueue_webhook_event(ctx["redis"], event_id, tenant_id)
     for message_id, tenant_id in await find_queued_messages(factory=ctx["factory"]):
         queued += await enqueue_outbound(ctx["redis"], message_id, tenant_id)
+    for conversation_id, tenant_id in await conversation_intelligence.find_due_analysis(
+        factory=ctx["factory"],
+    ):
+        queued += await enqueue_reply(ctx["redis"], conversation_id, tenant_id, 0)
     for conversation_id, tenant_id in await find_conversations_awaiting_reply(
         factory=ctx["factory"]
     ):
@@ -234,6 +282,7 @@ async def refresh_instagram_tokens(ctx: dict[str, Any]) -> int:
 async def purge_old_records(ctx: dict[str, Any]) -> dict[str, int]:
     """Una vez al día: purga webhook_events/refresh_tokens (>30d) y llm_runs (>90d)."""
     async with ctx["factory"]() as session, session.begin():
+        await session.execute(text("SELECT purge_expired_audio()"))
         row = (
             await session.execute(
                 text("SELECT * FROM purge_old_operational_records(:wh, :tok, :llm)"),
@@ -265,6 +314,7 @@ class WorkerSettings:
         # Un intento: OpenRouter ya se reintenta por dentro; si falla, queda 'failed' y
         # se reintenta desde el panel.
         func(embed_knowledge_source, name=EMBED_KNOWLEDGE_SOURCE, max_tries=1),
+        func(process_message_media, name=PROCESS_MESSAGE_MEDIA, keep_result=0, timeout=90),
     ]
     cron_jobs = [
         cron(requeue_stuck_events, second=0, run_at_startup=True),
@@ -296,6 +346,7 @@ class AIWorkerSettings:
             keep_result=0,
         ),
         func(embed_knowledge_source, name=EMBED_KNOWLEDGE_SOURCE, max_tries=1),
+        func(process_message_media, name=PROCESS_MESSAGE_MEDIA, keep_result=0, timeout=90),
     ]
     on_startup = startup
     on_shutdown = shutdown

@@ -10,6 +10,7 @@ import { AccountBusiness, AccountFrame, AccountHours, AccountHub, AccountInstagr
 import { AdminFrame, AdminTenants, AdminUsers } from "./pages/AdminConsole";
 import { AgentPage } from "./pages/Agent";
 import { AgentCatalog, AgentFrame, AgentHub } from "./pages/AgentHub";
+import { AgentIntents } from "./pages/AgentIntents";
 import { ChooseBusiness } from "./pages/ChooseBusiness";
 import { DataSources } from "./pages/DataSources";
 import { History } from "./pages/History";
@@ -111,6 +112,7 @@ export function App() {
           <Route path="catalogo" element={<AgentCatalog />} />
           <Route path="catalogo/crear" element={<CatalogChatBuilder />} />
           <Route path="catalogo/fuentes" element={<DataSources />} />
+          <Route path="intenciones" element={<AgentIntents />} />
         </Route>
         <Route path="conocimiento" element={<Navigate to="/agente/contenido" replace />} />
         <Route path="equipo" element={<Team />} />

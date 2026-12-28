@@ -15,7 +15,8 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
+from sqlalchemy import select
 
 from app.api.auth import Factory, client_ip, current_member
 from app.core.config import get_settings
@@ -23,9 +24,10 @@ from app.db.session import tenant_session
 from app.integrations.embeddings import OpenRouterEmbedder
 from app.integrations.llm import LLMError, build_llm
 from app.models import Tenant
-from app.services import agent_settings, agents, knowledge, members
+from app.services import agent_settings, agents, audit, knowledge, members
 from app.services.agent_settings import MAX_HANDOFF, MAX_INSTRUCTIONS, MAX_RULES
-from app.services.members import Member
+from app.services.conversation_intelligence import INTENTS, categories_for
+from app.services.members import Member, can_edit_tenant
 
 router = APIRouter(tags=["agente y horario"])
 
@@ -96,6 +98,66 @@ class AgentSimulateOut(BaseModel):
     handoff: bool = False
     handoff_note: str | None = None
     sources_used: int = 0
+
+
+class IntentCategory(BaseModel):
+    id: str
+    label: str
+    enabled: bool
+
+
+class IntentSettingsOut(BaseModel):
+    categories: list[IntentCategory]
+    can_edit: bool
+
+
+IntentLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=70)]
+
+
+class IntentSettingsIn(BaseModel):
+    enabled: dict[str, IntentLabel] = Field(max_length=len(INTENTS) - 1)
+
+
+def _intent_settings(tenant: Tenant, member: Member) -> IntentSettingsOut:
+    enabled = categories_for(tenant)
+    return IntentSettingsOut(
+        categories=[
+            IntentCategory(id=key, label=enabled.get(key, label), enabled=key in enabled)
+            for key, label in INTENTS.items()
+        ],
+        can_edit=can_edit_tenant(member.role),
+    )
+
+
+@router.get("/agent/intents", response_model=IntentSettingsOut)
+async def list_intents(member: CurrentMember, factory: Factory) -> IntentSettingsOut:
+    async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        return _intent_settings(await session.get(Tenant, member.tenant_id), member)
+
+
+@router.put("/agent/intents", response_model=IntentSettingsOut)
+async def save_intents(
+    body: IntentSettingsIn, member: CurrentMember, factory: Factory,
+) -> IntentSettingsOut:
+    if not can_edit_tenant(member.role):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Tu rol no permite configurar intenciones")
+    if body.enabled.keys() - (INTENTS.keys() - {"unknown"}) or any(
+        not label.isprintable() for label in body.enabled.values()
+    ):
+        raise HTTPException(422, "Revisa las categorías y sus nombres")
+    async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        tenant = await session.scalar(
+            select(Tenant).where(Tenant.id == member.tenant_id).with_for_update()
+        )
+        old = categories_for(tenant)
+        tenant.intent_categories = body.enabled
+        if old != categories_for(tenant):
+            audit.record(
+                session, tenant_id=member.tenant_id, actor_user_id=member.user_id,
+                action="agent.intent_categories", entity_type="tenant", entity_id=tenant.id,
+                diff={"enabled": sorted(body.enabled)},
+            )
+        return _intent_settings(tenant, member)
 
 
 def _http_error(exc: Exception) -> HTTPException:

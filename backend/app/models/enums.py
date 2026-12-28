@@ -91,10 +91,14 @@ class MessageStatus(StrEnum):
 
 
 class TranscriptionStatus(StrEnum):
-    NONE = "none"  # el mensaje no es audio
+    NONE = "none"
     PENDING = "pending"
+    PROCESSING = "processing"
     DONE = "done"
     FAILED = "failed"
+
+
+INBOUND_MEDIA_TYPES = frozenset({ContentType.AUDIO, ContentType.IMAGE, ContentType.DOCUMENT})
 
 
 class WebhookEventStatus(StrEnum):

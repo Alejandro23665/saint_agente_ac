@@ -277,7 +277,36 @@ export interface InboxCounts {
   mine: number; // asignadas a quien mira
 }
 
+export interface ConversationIntelligence {
+  intent_label: string;
+  intent_confidence: number | null;
+  sentiment: "positive" | "neutral" | "negative";
+  sentiment_confidence: number | null;
+  summary: string;
+  needs: string[];
+  open_questions: string[];
+  opportunities: string[];
+  escalation_signals: string[];
+  automated_detected: boolean;
+  source: "model" | "signals";
+  updated_at: string;
+}
+
+export interface IntentCategory {
+  id: string;
+  label: string;
+  enabled: boolean;
+}
+
+export interface IntentSettings {
+  categories: IntentCategory[];
+  can_edit: boolean;
+}
+
 export interface Conversation {
+  intelligence?: ConversationIntelligence | null;
+  analysis_pending?: boolean;
+  opted_out_at?: string | null;
   id: string;
   status: ConversationStatus;
   mode: ConversationMode;
@@ -337,6 +366,8 @@ export interface Message {
   content_type: string; // text | audio | image | video | document | sticker | location...
   text: string | null;
   transcript: string | null;
+  transcription_status?: "none" | "pending" | "processing" | "done" | "failed";
+  audio_available?: boolean;
   status: MessageStatus;
   error: string | null;
   created_at: string;

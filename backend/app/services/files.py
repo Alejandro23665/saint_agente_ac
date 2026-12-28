@@ -109,14 +109,14 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def _pdf_text(data: bytes) -> str:
+def _pdf_text(data: bytes, *, max_pages: int = MAX_PDF_PAGES) -> str:
     try:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted:
             raise FileError("El PDF está protegido con contraseña.")
-        if len(reader.pages) > MAX_PDF_PAGES:
+        if len(reader.pages) > max_pages:
             raise FileError(
-                f"El PDF tiene {len(reader.pages)} páginas; el máximo es {MAX_PDF_PAGES}."
+                f"El PDF tiene {len(reader.pages)} páginas; el máximo es {max_pages}."
             )
         pages = [(page.extract_text() or "").strip() for page in reader.pages]
     except FileError:

@@ -70,9 +70,10 @@ def parse_message(messaging: Any) -> ParsedMessage | None:
     first = attachments[0] if isinstance(attachments, list) and attachments else None
     if isinstance(first, dict):
         content_type = ATTACHMENT_TYPES.get(str(first.get("type")), ContentType.DOCUMENT)
+        payload = first.get("payload")
         media: dict[str, Any] | None = {
             "type": first.get("type"),
-            "url": first.get("payload", {}).get("url"),
+            "url": payload.get("url") if isinstance(payload, dict) else None,
         }
     else:
         content_type = ContentType.TEXT

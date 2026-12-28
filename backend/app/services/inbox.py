@@ -18,9 +18,10 @@ Cada cambio entre bot y humano queda en handoff_events; asignar y cerrar, en aud
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Select, and_, func, or_, select, true, update
+from sqlalchemy import Select, Text, and_, case, func, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
@@ -37,14 +38,16 @@ from app.models import (
 )
 from app.models.enums import (
     Channel,
+    ContentType,
     ConversationMode,
     ConversationStatus,
     HandoffReason,
     MessageDirection,
     MessageStatus,
     SenderType,
+    TranscriptionStatus,
 )
-from app.services import audit
+from app.services import audit, conversation_signals
 from app.services.members import (
     ConflictError,
     InvalidInputError,
@@ -83,6 +86,10 @@ class ConversationRow:
     channel: Channel = Channel.WHATSAPP
     needs_followup: bool = False
     handoff_note: str | None = None
+    summary: str | None = None
+    intelligence: dict[str, Any] | None = None
+    analysis_due_at: datetime | None = None
+    opted_out_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -98,6 +105,8 @@ class MessageRow:
     status: MessageStatus
     error: str | None
     created_at: datetime
+    transcription_status: str
+    audio_available: bool
 
 
 def _waiting_reply():
@@ -271,7 +280,10 @@ async def get_conversation(
 ) -> ConversationRow:
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
         row = (
-            await session.execute(_conversation_query().where(Conversation.id == conversation_id))
+            await session.execute(_conversation_query().add_columns(
+                Conversation.summary, Conversation.intelligence,
+                Conversation.analysis_due_at, Contact.opted_out_at,
+            ).where(Conversation.id == conversation_id))
         ).first()
     if row is None:
         raise NotFoundError
@@ -307,6 +319,17 @@ async def list_messages(
                 Message.status,
                 Message.error,
                 Message.created_at,
+                case(
+                    (
+                        and_(
+                            Message.transcription_status == TranscriptionStatus.PENDING,
+                            Message.media_event_id.is_(None),
+                        ),
+                        TranscriptionStatus.NONE.value,
+                    ),
+                    else_=Message.transcription_status.cast(Text),
+                ),
+                func.coalesce(Message.audio_expires_at > func.now(), False),
             )
             .outerjoin(User, User.id == Message.sender_user_id)
             .where(Message.conversation_id == conversation_id)
@@ -318,6 +341,25 @@ async def list_messages(
         )
         page = [MessageRow(*row) for row in rows]
     return list(reversed(page))
+
+
+async def get_audio(
+    member: Member, conversation_id: uuid.UUID, message_id: uuid.UUID,
+    *, factory: Factory = SessionFactory,
+) -> tuple[bytes, str]:
+    async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        row = (await session.execute(
+            select(Message.audio_data, Message.audio_mime).where(
+                Message.id == message_id,
+                Message.conversation_id == conversation_id,
+                Message.content_type == ContentType.AUDIO,
+                Message.audio_expires_at > func.now(),
+                Message.audio_data.is_not(None),
+            )
+        )).one_or_none()
+        if row is None:
+            raise NotFoundError
+        return row.audio_data, row.audio_mime
 
 
 # --- Acciones ---
@@ -376,6 +418,11 @@ async def send_reply(
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
         conversation = await _lock(session, conversation_id)
         _require_open(conversation)
+        opted_out_at = await session.scalar(
+            select(Contact.opted_out_at).where(Contact.id == conversation.contact_id)
+        )
+        if opted_out_at is not None:
+            raise ConflictError(conversation_signals.OPTOUT_NOTICE)
         number = await session.get(ChannelInstance, conversation.channel_instance_id)
         if number is None or number.deleted_at is not None:
             raise ConflictError("El número de esta conversación ya no existe")

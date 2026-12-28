@@ -28,6 +28,12 @@ const CARDS: { to: string; title: string; text: string; icon: IconName }[] = [
     text: "Conecta la base de datos del cliente, sube su catálogo en PDF o créalo aquí.",
     icon: "package",
   },
+  {
+    to: "/agente/intenciones",
+    title: "Intenciones",
+    text: "Configura la clasificación de las conversaciones.",
+    icon: "chat",
+  },
 ];
 
 export function AgentHub() {

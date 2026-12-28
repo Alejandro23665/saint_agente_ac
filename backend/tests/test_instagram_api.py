@@ -1,5 +1,6 @@
 """Conectar Instagram desde el panel (bloque Instagram), con Meta simulado."""
 
+import uuid
 from collections.abc import AsyncIterator, Iterator
 
 import httpx
@@ -22,7 +23,6 @@ from app.models.enums import Channel, ChannelProvider, InstanceStatus, Membershi
 from tests.test_auth import SECRET, Person, bearer, create_user, login, new_tenant
 
 OWNER, ADMIN, AGENT = MembershipRole.OWNER, MembershipRole.ADMIN, MembershipRole.AGENT
-IG_USER_ID = "17841400000000000"
 
 
 @pytest.fixture(autouse=True)
@@ -32,6 +32,9 @@ def settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("META_APP_SECRET", "secreto")
     monkeypatch.setenv("META_VERIFY_TOKEN", "verifica")
     monkeypatch.setenv("META_REDIRECT_URI", "http://127.0.0.1:8000/instagram/callback")
+    monkeypatch.setenv("META_LOGIN_CONFIG_ID", "")
+    monkeypatch.setenv("INSTAGRAM_APP_ID", "")
+    monkeypatch.setenv("INSTAGRAM_APP_SECRET", "")
     get_settings.cache_clear()
     monkeypatch.setattr(get_settings(), "jwt_secret", SecretStr(SECRET))
     yield
@@ -42,6 +45,7 @@ class FakeInstagram:
     """Lo mínimo del cliente de Instagram para la conexión; recuerda lo que le pidieron."""
 
     def __init__(self) -> None:
+        self.user_id = str(uuid.uuid4().int)
         self.subscribed: list[str] = []
         self.unsubscribed: list[str] = []
         self.code: str | None = None
@@ -50,7 +54,7 @@ class FakeInstagram:
     async def exchange_code(self, code: str, redirect_uri: str) -> ShortToken:
         self.code = code
         assert redirect_uri.endswith("/instagram/callback")
-        return ShortToken(access_token="corto", user_id=IG_USER_ID)
+        return ShortToken(access_token="corto", user_id=self.user_id)
 
     async def long_lived_token(self, short_token: str) -> LongToken:
         assert short_token == "corto"
@@ -58,7 +62,7 @@ class FakeInstagram:
 
     async def me(self, token: str) -> Account:
         assert token == "token-largo"
-        return Account(user_id=IG_USER_ID, username="panaderia")
+        return Account(user_id=self.user_id, username="panaderia")
 
     async def subscribe(self, token: str) -> None:
         self.subscribed.append(token)
@@ -137,7 +141,7 @@ async def test_conectar_crea_la_cuenta_y_vuelve_al_panel(client, owner_engine, m
     row = rows[0]
     assert row.channel is Channel.INSTAGRAM and row.provider is ChannelProvider.META_CLOUD
     assert row.display_identifier == "@panaderia" and row.status is InstanceStatus.OPEN
-    assert row.settings["ig_user_id"] == IG_USER_ID
+    assert row.settings["ig_user_id"] == meta.user_id
     assert row.settings["token_expires_at"] and row.evolution_instance_name is None
     assert decrypt(row.instance_token_encrypted) == "token-largo"
     # Nada secreto sale por la API.

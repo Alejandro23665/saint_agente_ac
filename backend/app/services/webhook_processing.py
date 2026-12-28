@@ -16,7 +16,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.session import SessionFactory, tenant_session
-from app.models import WebhookEvent
+from app.models import Message, WebhookEvent
 from app.models.enums import WebhookEventStatus
 from app.services import connection_events, message_ingest, meta_ingest
 
@@ -65,6 +65,7 @@ class Result:
     reply_conversation_id: uuid.UUID | None = None
     # El tipo de aviso de Evolution (para saber qué avisar al panel).
     event_type: str | None = None
+    media_message_id: uuid.UUID | None = None
 
 
 async def process_event(
@@ -110,11 +111,17 @@ async def process_event(
         event.status = WebhookEventStatus.PROCESSED
         event.error = None
         event.processed_at = func.now()
+        media_message_id = None
+        if reply_conversation_id is not None:
+            media_message_id = await session.scalar(
+                select(Message.id).where(Message.media_event_id == event.id)
+            )
         return Result(
             Outcome.PROCESSED,
             event.attempts,
             reply_conversation_id=reply_conversation_id,
             event_type=event.event_type,
+            media_message_id=media_message_id,
         )
 
 

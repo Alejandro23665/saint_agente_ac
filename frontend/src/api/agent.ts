@@ -7,10 +7,14 @@ import type {
   AgentVersion,
   Hours,
   HoursIn,
+  IntentSettings,
   SimulateMessage,
 } from "./types";
 
 export const agentApi = {
+  intents: () => api<IntentSettings>("/agent/intents"),
+  saveIntents: (enabled: Record<string, string>) =>
+    api<IntentSettings>("/agent/intents", { method: "PUT", body: { enabled } }),
   get: () => api<Agent>("/agent"),
   // Cada cambio de instrucciones crea una versión nueva.
   update: (changes: AgentUpdateIn) => api<Agent>("/agent", { method: "PATCH", body: changes }),

@@ -159,10 +159,10 @@ export function query(params: Record<string, string | number | boolean | null | 
   return text ? `?${text}` : "";
 }
 
-export async function api<T>(
+async function request(
   path: string,
   options: { method?: string; body?: unknown; auth?: boolean } = {},
-): Promise<T> {
+): Promise<Response> {
   const { method = "GET", body, auth = true } = options;
   const init: RequestInit = {
     method,
@@ -179,6 +179,19 @@ export async function api<T>(
     response = await send(path, init, auth);
   }
   if (!response.ok) throw await readError(response);
+  return response;
+}
+
+export async function api<T>(
+  path: string,
+  options?: { method?: string; body?: unknown; auth?: boolean },
+): Promise<T> {
+  const response = await request(path, options);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+export async function apiBlob(path: string): Promise<Blob> {
+  const response = await request(path);
+  return response.blob();
 }

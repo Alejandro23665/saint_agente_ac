@@ -168,6 +168,7 @@ async def report(
                     select(local_day, func.count())
                     .where(
                         LLMRun.status == LLMRunStatus.OK,
+                        LLMRun.purpose == "reply",
                         LLMRun.created_at >= datetime.combine(start, time.min, tzinfo=zone),
                         LLMRun.created_at
                         < datetime.combine(end + timedelta(days=1), time.min, tzinfo=zone),
