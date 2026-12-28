@@ -1,12 +1,10 @@
-/**
- * Pantalla principal del Modo simple: /.
- *
- * Estética limpia e intuitiva inspirada en apps bancarias modernas con la identidad
- * visual de Saint: bienvenida personalizada, estado real del asistente, 6 acciones
- * rápidas circulares y barra "¿Necesitas algo más? · Pregúntale a Saint...".
- */
 import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { useSpace, readKey, remember } from "./Workspace";
+import { destinations } from "./destinations";
+import { useInboxList } from "../lib/useInboxList";
+import { contactName, previewText } from "../lib/inbox";
+import { timeAgo } from "../lib/format";
+import { useRole } from "../auth/session";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../auth/session";
@@ -17,26 +15,25 @@ import { Modal } from "../components/Modal";
 import { useDashboard, useInboxCounts } from "../layout/dashboard";
 import { PanelTour } from "./PanelTour";
 
-interface AskReply {
-  text: string;
-  actions?: { label: string; to: string }[];
-}
-
-const SUGGESTED_PROMPTS = [
-  "¿Tengo conversaciones pendientes?",
-  "¿Cómo puedo cambiar mi horario?",
-  "Quiero actualizar mi catálogo",
-  "Ayúdame a revisar mi agente",
-];
-
 export function SimpleHome() {
   const navigate = useNavigate();
   const { session } = useAuth();
-  const { numbers, instagram, hours, agent, knowledge, tenant } = useDashboard();
+  const { numbers, instagram, agent, knowledge, tenant } = useDashboard();
   const counts = useInboxCounts();
 
-  const [query, setQuery] = useState("");
-  const [reply, setReply] = useState<AskReply | null>(null);
+  const { scope, find } = useSpace();
+  const { canEdit } = useRole();
+  const recent = useInboxList({ status: "open" });
+  const last = readKey(scope + "last");
+  const chats = (Array.isArray(recent.rows) ? recent.rows.filter((c) => c?.contact) : [])
+    .sort((a, b) => Number(b.id === last) - Number(a.id === last))
+    .slice(0, 3);
+  const [pinned, setPinned] = useState(() => (readKey(scope + "pins") || "").split(",").filter(Boolean));
+  const [customize, setCustomize] = useState(false);
+  const visits = (path: string) => Number(readKey(scope + "visits:" + path) || 0);
+  const links = destinations
+    .filter(([key]) => !["admin", "inicio", "conversaciones"].includes(key) && (key !== "consumo" || canEdit))
+    .sort((a, b) => Number(pinned.includes(b[0])) - Number(pinned.includes(a[0])) || visits(b[2]) - visits(a[2]));
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
@@ -83,148 +80,94 @@ export function SimpleHome() {
   ];
   const pendingCount = setupTasks.filter((t) => !t.done).length;
 
-  // Estado real del asistente (nunca inventado)
-  const assistantStatus = !botAllowed
-    ? {
-        label: "En pausa",
-        dotClass: "simple-dot simple-dot-warn",
-        desc: "El agente está pausado por estado de suscripción. Tus mensajes siguen llegando a la bandeja.",
-        to: "/consumo",
-      }
-    : hasChannel
-      ? {
-          label: "En línea",
-          dotClass: "simple-dot simple-dot-online",
-          desc: `Tu agente está trabajando y atendiendo a tus clientes (${[
-            waConnected ? "WhatsApp" : null,
-            igConnected ? "Instagram" : null,
-          ]
-            .filter(Boolean)
-            .join(" y ")}).`,
-          to: "/agente/personalidad",
-        }
-      : {
-          label: "Sin canales conectados",
-          dotClass: "simple-dot simple-dot-off",
-          desc: "Conecta WhatsApp o Instagram para que tu agente empiece a atender a tus clientes.",
-          to: "/cuenta/telefono",
-        };
-
-  function answerQuestion(raw: string) {
-    const text = raw.trim();
-    if (!text) return;
-    const lower = text.toLowerCase();
-    setQuery("");
-
-    if (lower.includes("pedido")) {
-      setReply({
-        text: "El módulo dedicado de Pedidos aún no está habilitado para tu cuenta. Mientras tanto, puedes revisar las solicitudes y pedidos de tus clientes directamente en Conversaciones.",
-        actions: [{ label: "Abrir Conversaciones", to: "/bandeja" }],
-      });
-      return;
-    }
-
-    if (lower.includes("conversaci") || lower.includes("pendiente") || lower.includes("chat") || lower.includes("mensaje")) {
-      setReply({
-        text:
-          waitingCount > 0
-            ? `Tienes ${openCount} conversaciones abiertas y ${waitingCount} esperando respuesta de tu equipo.`
-            : `Tienes ${openCount} conversaciones abiertas y ninguna pendiente de atención humana ahora mismo.`,
-        actions: [{ label: "Ver Conversaciones", to: "/bandeja" }],
-      });
-      return;
-    }
-
-    if (lower.includes("horario") || lower.includes("hora") || lower.includes("abierto") || lower.includes("cerrado")) {
-      const stateText = hours
-        ? hours.open_now
-          ? "Según tu configuración actual, tu negocio figura como Abierto ahora."
-          : "Según tu configuración actual, tu negocio está Fuera de horario."
-        : "Puedes consultar y editar tus días y franjas de atención en Horarios.";
-      setReply({
-        text: `${stateText} Desde la sección de Horarios puedes actualizar tus días y el mensaje fuera de horario.`,
-        actions: [{ label: "Ir a Horarios", to: "/cuenta/horario" }],
-      });
-      return;
-    }
-
-    if (lower.includes("catálogo") || lower.includes("catalogo") || lower.includes("producto") || lower.includes("pdf") || lower.includes("precio")) {
-      setReply({
-        text: "Puedes administrar tu catálogo o subir archivos PDF, textos e imágenes en Contenido para que tu agente responda con precios y detalles actualizados.",
-        actions: [
-          { label: "Ir a Catálogo", to: "/agente/catalogo" },
-          { label: "Subir Contenido / PDF", to: "/agente/contenido" },
-        ],
-      });
-      return;
-    }
-
-    if (lower.includes("whatsapp") || lower.includes("instagram") || lower.includes("canal") || lower.includes("conectar")) {
-      setReply({
-        text: `Estado actual de canales: WhatsApp (${waConnected ? "Conectado" : "Sin conectar"}) · Instagram (${igConnected ? "Conectado" : "Sin conectar"}).`,
-        actions: [
-          { label: "Configurar WhatsApp", to: "/cuenta/telefono" },
-          { label: "Configurar Instagram", to: "/cuenta/instagram" },
-        ],
-      });
-      return;
-    }
-
-    if (lower.includes("agente") || lower.includes("tono") || lower.includes("instruccion") || lower.includes("personalidad") || lower.includes("probar")) {
-      setReply({
-        text: agent
-          ? `Tu agente actual se llama "${agent.name}" (versión v${agent.version}). Puedes ajustar su nombre, tono, instrucciones o probarlo en el simulador conversando con Saint Agent.`
-          : "Puedes revisar y configurar tu agente desde la sección Mi agente.",
-        actions: [{ label: "Abrir Mi agente", to: "/agente/personalidad" }],
-      });
-      return;
-    }
-
-    setReply({
-      text: "Puedo llevarte directamente a tus Conversaciones, Horarios, Catálogo, Mi agente o la conexión de WhatsApp e Instagram. ¿A cuál deseas ir?",
-      actions: [
-        { label: "Conversaciones", to: "/bandeja" },
-        { label: "Mi agente", to: "/agente/personalidad" },
-        { label: "Horarios", to: "/cuenta/horario" },
-      ],
-    });
-  }
-
-  function handleAskSubmit(event: FormEvent) {
-    event.preventDefault();
-    answerQuestion(query);
-  }
+  const channelStatus = [waConnected && "WhatsApp conectado", igConnected && "Instagram conectado"]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <main className="simple-main">
-      {/* Bienvenida */}
-      <section className="simple-welcome">
-        <h1>¡Hola, {firstName}!</h1>
-        <p>¿Qué deseas hacer hoy con tu negocio?</p>
-      </section>
-
-      {/* Estado real del asistente */}
-      <Link to={assistantStatus.to} className="simple-status-card" aria-label="Estado de tu asistente" data-tour="status">
-        <div className="simple-status-left">
-          <span className="simple-status-avatar" aria-hidden="true">
-            <img src="/favicon.png" alt="" />
-          </span>
-          <div style={{ minWidth: 0 }}>
-            <div className="simple-status-kicker">
-              <strong>{agent?.name || "Tu asistente"}</strong>
-              <span className="simple-status-pill">
-                <span className={assistantStatus.dotClass} />
-                {assistantStatus.label}
-              </span>
-            </div>
-            <p className="simple-status-desc">{assistantStatus.desc}</p>
-          </div>
+    <main className="work-home">
+      <h1>¡Hola, {firstName}!</h1>
+      <button data-tour="ask" className="home-find" onClick={() => find()}>
+        <span>¿Qué necesitas hacer en {session?.active_tenant?.name}?</span>
+        <Icon name="chevronRight" />
+      </button>
+      <div className="work-links">
+        <Link to="/bandeja?waiting=1">Ver pendientes</Link>
+        <Link to="/agente/personalidad">Revisar mi agente</Link>
+        <Link to="/agente/catalogo">Actualizar catálogo</Link>
+      </div>
+      {chats.length > 0 && (
+        <section>
+          <h2>Continuar donde lo dejaste</h2>
+          {chats.map((c) => (
+            <Link key={c.id} className="resume-chat" to={"/bandeja/" + c.id}>
+              <strong>{contactName(c)}</strong>
+              <span>{previewText(c)}</span>
+              <small>{c.last_message_at && timeAgo(c.last_message_at)}</small>
+            </Link>
+          ))}
+        </section>
+      )}
+      <section data-tour="actions">
+        <div className="work-heading">
+          <h2>Accesos frecuentes</h2>
+          <button className="link-button" onClick={() => setCustomize(true)}>
+            Personalizar
+          </button>
         </div>
-        <span className="simple-status-arrow" aria-hidden="true">
-          <Icon name="chevronRight" size={20} />
-        </span>
-      </Link>
-
+        {customize && (
+          <Modal title="Fijar accesos" onClose={() => setCustomize(false)}>
+            <p>Elige hasta cuatro. Los demás se ordenan según tu actividad en este navegador.</p>
+            {links
+              .slice()
+              .sort((a, b) => a[1].localeCompare(b[1], "es"))
+              .map(([key, label]) => (
+                <label className="check" key={key}>
+                  <input
+                    type="checkbox"
+                    checked={pinned.includes(key)}
+                    disabled={pinned.length >= 4 && !pinned.includes(key)}
+                    onChange={(e) => {
+                      const next = e.target.checked ? [...pinned, key] : pinned.filter((x) => x !== key);
+                      remember(scope + "pins", next.join(","));
+                      setPinned(next);
+                    }}
+                  />{" "}
+                  {label}
+                </label>
+              ))}
+          </Modal>
+        )}
+        <div className="work-links">
+          <Link to="/bandeja">
+            Conversaciones{" "}
+            {counts && (
+              <small>
+                · {openCount} {openCount === 1 ? "abierta" : "abiertas"} · {waitingCount}{" "}
+                {waitingCount === 1 ? "pendiente" : "pendientes"}
+              </small>
+            )}
+          </Link>
+          {links.slice(0, 4).map(([key, label, to]) => (
+            <Link key={key} to={to}>
+              {label}
+            </Link>
+          ))}
+          <button onClick={() => find()}>Ver todo</button>
+        </div>
+      </section>
+      <div className="work-status" data-tour="status">
+        <Link to="/cuenta">
+          {channelStatus || (numbers && instagram ? "Sin canales conectados" : "Revisar canales")}
+        </Link>
+        {!botAllowed && (
+          <Link aria-label="Estado de tu asistente" to={canEdit ? "/consumo" : "/cuenta"}>
+            <strong>El agente está pausado por estado de suscripción.</strong>
+          </Link>
+        )}
+        <button onClick={() => setOrdersOpen(true)}>Pedidos</button>
+        <button onClick={() => setHelpOpen(true)}>Ayuda</button>
+      </div>
       {/* Pendientes reales de activación (solo visible si falta algún paso) */}
       {checklistReady && pendingCount > 0 && (
         <section className="simple-checklist-card" aria-label="Pasos pendientes para activar tu agente">
@@ -258,136 +201,14 @@ export function SimpleHome() {
         </section>
       )}
 
-      {/* Acciones rápidas circulares */}
-      <section aria-label="Acciones rápidas">
-        <h2 className="simple-section-title">Acciones rápidas</h2>
-        <div className="simple-actions-grid" data-tour="actions">
-          <Link to="/bandeja" className="simple-action">
-            <span className="simple-circle simple-circle-blue">
-              <Icon name="chat" size={26} />
-              {waitingCount > 0 && <span className="simple-action-badge">{waitingCount}</span>}
-            </span>
-            <span className="simple-action-label">Conversaciones</span>
-            {openCount > 0 && <span className="simple-action-sub">{openCount} abiertas</span>}
-          </Link>
-
-          <Link to="/clientes" className="simple-action">
-            <span className="simple-circle simple-circle-blue"><Icon name="team" size={26} /></span>
-            <span className="simple-action-label">Clientes</span>
-          </Link>
-
-          <Link to="/reglas" className="simple-action">
-            <span className="simple-circle simple-circle-violet"><Icon name="settings" size={26} /></span>
-            <span className="simple-action-label">Reglas</span>
-          </Link>
-
-          <Link to="/calidad" className="simple-action">
-            <span className="simple-circle simple-circle-blue"><Icon name="shield" size={26} /></span>
-            <span className="simple-action-label">Calidad</span>
-          </Link>
-
-          <button type="button" className="simple-action" onClick={() => setOrdersOpen(true)}>
-            <span className="simple-circle simple-circle-violet">
-              <Icon name="package" size={26} />
-            </span>
-            <span className="simple-action-label">Pedidos</span>
-            <span className="simple-action-sub">Próximamente</span>
-          </button>
-
-          <Link to="/agente/catalogo" className="simple-action">
-            <span className="simple-circle simple-circle-cyan">
-              <Icon name="book" size={26} />
-            </span>
-            <span className="simple-action-label">Catálogo</span>
-          </Link>
-
-          <Link to="/cuenta/horario" className="simple-action">
-            <span className="simple-circle simple-circle-green">
-              <Icon name="clock" size={26} />
-            </span>
-            <span className="simple-action-label">Horarios</span>
-            {hours && (
-              <span className="simple-action-sub">{hours.open_now ? "Abierto" : "Cerrado"}</span>
-            )}
-          </Link>
-
-          <Link to="/agente/personalidad" className="simple-action">
-            <span className="simple-circle simple-circle-navy">
-              <Icon name="bot" size={26} />
-            </span>
-            <span className="simple-action-label">Mi agente</span>
-            {agent && <span className="simple-action-sub">v{agent.version}</span>}
-          </Link>
-
-          <button type="button" className="simple-action" onClick={() => setHelpOpen(true)}>
-            <span className="simple-circle simple-circle-amber">
-              <Icon name="help" size={26} />
-            </span>
-            <span className="simple-action-label">Ayuda</span>
-          </button>
-        </div>
-      </section>
-
-      {/* Interacción con Saint */}
-      <section className="simple-ask-box" aria-label="Pregúntale a Saint" data-tour="ask">
-        <div className="simple-ask-head">
-          <h2>¿Necesitas algo más?</h2>
-        </div>
-
-        <form className="simple-ask-form" onSubmit={handleAskSubmit}>
-          <span className="simple-ask-logo" aria-hidden="true">
-            <img src="/favicon.png" alt="" />
-          </span>
-          <input
-            type="text"
-            className="simple-ask-input"
-            placeholder="Pregúntale a Saint..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Pregúntale a Saint"
-          />
-          <button type="submit" className="simple-ask-send" disabled={!query.trim()} aria-label="Enviar consulta">
-            <Icon name="send" size={17} />
-          </button>
-        </form>
-
-        <div className="simple-ask-chips">
-          {SUGGESTED_PROMPTS.map((prompt) => (
-            <button
-              key={prompt}
-              type="button"
-              className="simple-ask-chip"
-              onClick={() => answerQuestion(prompt)}
-            >
-              {prompt}
-            </button>
-          ))}
-        </div>
-
-        {reply && (
-          <div className="simple-ask-reply" role="status">
-            <p>{reply.text}</p>
-            {reply.actions && reply.actions.length > 0 && (
-              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                {reply.actions.map((act) => (
-                  <Button key={act.to} small onClick={() => navigate(act.to)}>
-                    {act.label}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
       {/* Modal honesto de Pedidos */}
       {ordersOpen && (
         <Modal title="Pedidos" onClose={() => setOrdersOpen(false)}>
           <div className="stack" style={{ gap: 14 }}>
             <p style={{ margin: 0, lineHeight: 1.55 }}>
-              El módulo dedicado de gestión de pedidos todavía no está activo para este negocio.
-              Mientras tanto, puedes consultar los pedidos que llegan por WhatsApp o Instagram directamente
-              desde tu bandeja de <strong>Conversaciones</strong>.
+              El módulo dedicado de gestión de pedidos todavía no está activo para este negocio. Mientras tanto,
+              puedes consultar los pedidos que llegan por WhatsApp o Instagram directamente desde tu bandeja de{" "}
+              <strong>Conversaciones</strong>.
             </p>
             <div className="row" style={{ justifyContent: "flex-end", gap: 8 }}>
               <Button variant="secondary" small onClick={() => setOrdersOpen(false)}>

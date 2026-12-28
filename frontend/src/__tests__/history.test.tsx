@@ -55,6 +55,8 @@ function fakeApi(rows: Conversation[]) {
         rows.filter((c) => (status === "all" || c.status === status) && (!channel || c.channel === channel)),
       );
     }
+    const match = /^\/conversations\/([^/]+)$/.exec(u.pathname);
+    if (match) return json(200, rows.find(row => row.id === match[1]));
     if (u.pathname === "/conversations/counts") return json(200, { open: 1, waiting: 0, human: 0, mine: 0 });
     if (u.pathname === "/hours") return json(200, { days: {}, after_hours_message: null, open_now: true, timezone: "America/Caracas", can_edit: true });
     return json(200, []);

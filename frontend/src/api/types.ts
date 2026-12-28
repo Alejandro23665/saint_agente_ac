@@ -341,6 +341,7 @@ export interface InstagramPageChoice {
 }
 
 export interface ConversationFilters {
+  waiting?: boolean;
   status?: ConversationStatus | "all";
   channel?: Channel;
   in_messages?: boolean;

@@ -4,9 +4,11 @@
  * Acciones: tomarla (el agente IA deja de contestar), devolverla al agente,
  * asignarla (dueño y administrador) y cerrarla. Se pone al día sola con los avisos de /events.
  */
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { agentApi } from "../api/agent";
+import { remember, useSpace } from "../simple/Workspace";
 import { inboxApi } from "../api/inbox";
 import { initials, useAuth, useRole } from "../auth/session";
 import { useDashboardRefresh, useEvents } from "../layout/dashboard";
@@ -28,9 +30,11 @@ import { Modal } from "./Modal";
 import { ConversationInsights } from "./ConversationInsights";
 import { useToast } from "./Toast";
 
-const CustomerProfile = lazy(() => import("./CustomerProfile").then((module) => ({ default: module.CustomerProfile })));
+const CustomerProfile = lazy(() =>
+  import("./CustomerProfile").then((module) => ({ default: module.CustomerProfile })),
+);
 
-type Dialog = "assign" | "close" | "customer" | null;
+type Dialog = "take" | "release" | "draft" | "assign" | "close" | "customer" | null;
 
 export function ConversationPane({ id, backTo }: { id: string; backTo: string }) {
   const { session } = useAuth();
@@ -41,10 +45,60 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
   const thread = useMessages(id);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [acting, setActing] = useState<string | null>(null);
-  const [infoOpen, setInfoOpen] = useState(() => (typeof window !== "undefined" ? window.innerWidth >= 1280 : false));
+  const [infoOpen, setInfoOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1280 : false,
+  );
+  const { scope } = useSpace();
+  const [analysis, setAnalysis] = useState(false);
+  const [suggestion, setSuggestion] = useState("");
+  useEffect(() => {
+    let wide = window.innerWidth > 1200;
+    const resize = () => {
+      if (wide && window.innerWidth <= 1200) setInfoOpen(false);
+      wide = window.innerWidth > 1200;
+    };
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
   const me = session?.user.id ?? "";
   const c = conversation.data;
 
+  useEffect(() => {
+    if (c?.id === id && c.status === "open" && backTo.startsWith("/bandeja")) remember(scope + "last", id);
+  }, [c, id, scope, backTo]);
+  useEffect(() => {
+    function command(event: Event) {
+      const detail = (event as CustomEvent).detail;
+      if (!c || detail.id !== id) return;
+      if (detail.key === "resumen") {
+        setAnalysis(true);
+        setInfoOpen(true);
+      }
+      if (detail.key === "ficha" && !c.contact.is_group) setDialog("customer");
+      if (c.status !== "open" || acting) return;
+      if (detail.key === "asignar" && canEdit) setDialog("assign");
+      if (detail.key === "cerrar") setDialog("close");
+      if (detail.key === "tomar") setDialog("take");
+      if (detail.key === "devolver") setDialog("release");
+      if (detail.key === "borrador" && !c.opted_out_at) setDialog("draft");
+    }
+    window.addEventListener("saint:action", command);
+    return () => window.removeEventListener("saint:action", command);
+  }, [c, id, canEdit, acting]);
+
+  useEffect(() => {
+    if (!infoOpen || window.innerWidth > 1200) return;
+    const previous = document.activeElement as HTMLElement | null;
+    document.querySelector<HTMLButtonElement>(".pane-info-head .btn-icon")?.focus();
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape" && !document.querySelector('[role="dialog"]')) setInfoOpen(false);
+    }
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      previous?.focus();
+    };
+  }, [infoOpen]);
   async function refreshAll() {
     await Promise.all([conversation.reload(), thread.reload()]);
     refreshDashboard(["counts"]);
@@ -88,7 +142,7 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
     <div className="pane-layout" data-info-open={infoOpen ? "true" : "false"}>
       <section className="pane" aria-label="Conversación">
         <div className="pane-mobile-bar">
-          <Link to={backTo} className="pane-back">
+          <Link state={{ showList: true }} to={backTo} className="pane-back">
             <Icon name="arrowLeft" size={16} /> Volver a la lista
           </Link>
           {c && (
@@ -138,7 +192,11 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
                   {!open && <StatusPill tone="muted">Cerrada</StatusPill>}
                   <button
                     type="button"
-                    className={infoOpen ? "btn btn-small btn-secondary pane-info-toggle active" : "btn btn-small btn-secondary pane-info-toggle"}
+                    className={
+                      infoOpen
+                        ? "btn btn-small btn-secondary pane-info-toggle active"
+                        : "btn btn-small btn-secondary pane-info-toggle"
+                    }
                     aria-label="Información del cliente"
                     aria-expanded={infoOpen}
                     title={infoOpen ? "Ocultar información del cliente" : "Ver información del cliente"}
@@ -179,7 +237,9 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
                       <Button
                         small
                         variant="secondary"
-                        onClick={() => void act("release", () => inboxApi.release(id), "La conversación volvió al agente IA")}
+                        onClick={() =>
+                          void act("release", () => inboxApi.release(id), "La conversación volvió al agente IA")
+                        }
                         busy={acting === "release"}
                         disabled={acting !== null}
                       >
@@ -187,11 +247,22 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
                       </Button>
                     )}
                     {canEdit && (
-                      <Button small variant="secondary" onClick={() => setDialog("assign")} disabled={acting !== null}>
+                      <Button
+                        small
+                        variant="secondary"
+                        onClick={() => setDialog("assign")}
+                        disabled={acting !== null}
+                      >
                         Asignar
                       </Button>
                     )}
-                    <Button small variant="ghost" className="danger-text" onClick={() => setDialog("close")} disabled={acting !== null}>
+                    <Button
+                      small
+                      variant="ghost"
+                      className="danger-text"
+                      onClick={() => setDialog("close")}
+                      disabled={acting !== null}
+                    >
                       Cerrar
                     </Button>
                   </div>
@@ -214,13 +285,58 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
             {c.opted_out_at ? (
               <p className="composer-closed">El contacto solicitó dejar de recibir mensajes por este canal.</p>
             ) : open ? (
-              <Composer botActive={c.mode === "bot"} onSend={send} />
+              <Composer
+                suggestion={suggestion}
+                clearSuggestion={() => setSuggestion("")}
+                botActive={c.mode === "bot"}
+                onSend={send}
+              />
             ) : (
               <p className="composer-closed">Si el cliente vuelve a escribir, se abre una conversación nueva.</p>
             )}
           </>
         )}
 
+        {dialog === "draft" && open && (
+          <ConfirmDialog
+            title="Preparar respuesta con IA"
+            confirmLabel="Generar borrador"
+            onClose={() => setDialog(null)}
+            onConfirm={async () => {
+              const messages = thread.messages
+                .filter((m) => m.text && m.sender_type !== "system")
+                .slice(-12)
+                .map((m) => ({
+                  role: m.direction === "inbound" ? ("user" as const) : ("assistant" as const),
+                  content: m.text!.slice(0, 2000),
+                }));
+              if (messages.at(-1)?.role !== "user")
+                throw new Error("Se necesita un último mensaje de texto del cliente.");
+              const result = await agentApi.simulate(messages);
+              if (result.handoff || !result.reply) throw new Error("El agente recomienda atención humana.");
+              setSuggestion(result.reply);
+            }}
+          >
+            Se compartirán hasta 12 mensajes de texto con el modelo del negocio. Podrás revisar la propuesta antes
+            de enviarla.
+          </ConfirmDialog>
+        )}
+        {(dialog === "take" || dialog === "release") && open && (
+          <ConfirmDialog
+            title={dialog === "take" ? "Tomar conversación" : "Devolver al agente"}
+            confirmLabel="Confirmar"
+            onClose={() => setDialog(null)}
+            onConfirm={async () => {
+              if (dialog === "take") await inboxApi.take(id);
+              else await inboxApi.release(id);
+              await refreshAll();
+            }}
+          >
+            {dialog === "take"
+              ? "El agente dejará de responder y tú atenderás a este cliente."
+              : "El agente volverá a responder y se quitará la asignación."}
+          </ConfirmDialog>
+        )}
         {dialog === "assign" && c && (
           <AssignDialog
             currentUserId={c.assigned?.user_id ?? null}
@@ -243,8 +359,8 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
               await refreshAll();
             }}
           >
-            Sale de las abiertas. Si el cliente vuelve a escribir, se abre una conversación nueva. La puedes seguir viendo en
-            "Cerradas".
+            Sale de las abiertas. Si el cliente vuelve a escribir, se abre una conversación nueva. La puedes seguir
+            viendo en "Cerradas".
           </ConfirmDialog>
         )}
         {dialog === "customer" && c && (
@@ -259,7 +375,14 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
       {c && infoOpen && (
         <aside className="pane-info" aria-label="Información del cliente">
           <div className="pane-info-head">
-            <h3>Detalles del cliente</h3>
+            <div className="work-links">
+              <button aria-pressed={!analysis} onClick={() => setAnalysis(false)}>
+                Cliente
+              </button>
+              <button aria-pressed={analysis} onClick={() => setAnalysis(true)}>
+                Análisis IA
+              </button>
+            </div>
             <button
               type="button"
               className="btn-icon"
@@ -271,82 +394,92 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
           </div>
 
           <div className="pane-info-body">
-            <div className="pane-info-profile">
-              <span className="avatar avatar-sm">{initials(contactName(c))}</span>
-              <div className="pane-info-identity">
-                <strong>{contactName(c)}</strong>
-                <small>
-                {c.channel === "instagram"
-                  ? c.contact.name ?? "Contacto de Instagram"
-                  : c.contact.phone
-                    ? formatPhone(c.contact.phone)
-                    : "Sin teléfono"}
-                </small>
-              </div>
-              <ChannelBadge channel={c.channel} />
-            </div>
-
-            {!c.contact.is_group && <Button small variant="secondary" icon="team" onClick={() => setDialog("customer")}>
-              Abrir ficha del cliente
-            </Button>}
-
-            <ConversationInsights key={c.id} conversation={c} />
-
-            <details className="pane-info-record">
-              <summary>Conversación</summary>
-              <dl className="kv-list">
-                <div>
-                  <dt>Estado</dt>
-                  <dd>
-                    <StatusPill tone={open ? "success" : "muted"} dot>
-                      {open ? "Abierta" : "Cerrada"}
-                    </StatusPill>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Atención</dt>
-                  <dd>{statusOf(MODE, c.mode).label}</dd>
-                </div>
-                <div>
-                  <dt>Respuesta</dt>
-                  <dd>{c.waiting_reply ? "Esperando respuesta" : "Al día"}</dd>
-                </div>
-                <div>
-                  <dt>Asignado a</dt>
-                  <dd>{c.assigned ? c.assigned.name ?? "Equipo" : "Sin asignar"}</dd>
-                </div>
-              </dl>
-            </details>
-
-            <details className="pane-info-record">
-              <summary>Canal y actividad</summary>
-              <dl className="kv-list">
-                <div>
-                  <dt>Origen</dt>
-                  <dd>{CHANNEL_LABEL[c.channel]}</dd>
-                </div>
-                {c.number_phone && (
-                  <div>
-                    <dt>{c.channel === "instagram" ? "Cuenta" : "Línea"}</dt>
-                    <dd>{c.channel === "instagram" ? c.number_phone : formatPhone(c.number_phone)}</dd>
+            {analysis ? (
+              c.intelligence || c.analysis_pending ? (
+                <ConversationInsights key={c.id} conversation={c} />
+              ) : (
+                <p className="muted">Esta conversación aún no tiene análisis.</p>
+              )
+            ) : (
+              <>
+                <div className="pane-info-profile">
+                  <span className="avatar avatar-sm">{initials(contactName(c))}</span>
+                  <div className="pane-info-identity">
+                    <strong>{contactName(c)}</strong>
+                    <small>
+                      {c.channel === "instagram"
+                        ? (c.contact.name ?? "Contacto de Instagram")
+                        : c.contact.phone
+                          ? formatPhone(c.contact.phone)
+                          : "Sin teléfono"}
+                    </small>
                   </div>
-                )}
-                <div>
-                  <dt>Iniciada</dt>
-                  <dd>{dateTime(c.created_at)}</dd>
+                  <ChannelBadge channel={c.channel} />
                 </div>
-                {c.last_message_at && (
-                  <div>
-                    <dt>Último mensaje</dt>
-                    <dd>{timeAgo(c.last_message_at)}</dd>
-                  </div>
+
+                {!c.contact.is_group && (
+                  <Button small variant="secondary" icon="team" onClick={() => setDialog("customer")}>
+                    Abrir ficha del cliente
+                  </Button>
                 )}
-                <div>
-                  <dt>Mensajes visibles</dt>
-                  <dd>{thread.messages.length}</dd>
-                </div>
-              </dl>
-            </details>
+
+                <details className="pane-info-record">
+                  <summary>Conversación</summary>
+                  <dl className="kv-list">
+                    <div>
+                      <dt>Estado</dt>
+                      <dd>
+                        <StatusPill tone={open ? "success" : "muted"} dot>
+                          {open ? "Abierta" : "Cerrada"}
+                        </StatusPill>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Atención</dt>
+                      <dd>{statusOf(MODE, c.mode).label}</dd>
+                    </div>
+                    <div>
+                      <dt>Respuesta</dt>
+                      <dd>{c.waiting_reply ? "Esperando respuesta" : "Al día"}</dd>
+                    </div>
+                    <div>
+                      <dt>Asignado a</dt>
+                      <dd>{c.assigned ? (c.assigned.name ?? "Equipo") : "Sin asignar"}</dd>
+                    </div>
+                  </dl>
+                </details>
+
+                <details className="pane-info-record">
+                  <summary>Canal y actividad</summary>
+                  <dl className="kv-list">
+                    <div>
+                      <dt>Origen</dt>
+                      <dd>{CHANNEL_LABEL[c.channel]}</dd>
+                    </div>
+                    {c.number_phone && (
+                      <div>
+                        <dt>{c.channel === "instagram" ? "Cuenta" : "Línea"}</dt>
+                        <dd>{c.channel === "instagram" ? c.number_phone : formatPhone(c.number_phone)}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt>Iniciada</dt>
+                      <dd>{dateTime(c.created_at)}</dd>
+                    </div>
+                    {c.last_message_at && (
+                      <div>
+                        <dt>Último mensaje</dt>
+                        <dd>{timeAgo(c.last_message_at)}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt>Mensajes visibles</dt>
+                      <dd>{thread.messages.length}</dd>
+                    </div>
+                  </dl>
+                </details>
+              </>
+            )}
           </div>
         </aside>
       )}
