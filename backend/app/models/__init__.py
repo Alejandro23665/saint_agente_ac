@@ -17,6 +17,13 @@ from app.models.knowledge_chunk import KnowledgeChunk
 from app.models.knowledge_source import KnowledgeSource
 from app.models.llm_run import LLMRun
 from app.models.message import Message
+from app.models.qa import (
+    QAEvaluationResult,
+    QAEvaluationRun,
+    QAFeedback,
+    QAImprovementProposal,
+    QATestCase,
+)
 from app.models.refresh_token import RefreshToken
 from app.models.registration_link import RegistrationLink
 from app.models.rules import AutomationRule, RuleExecution, RuleTimer
@@ -46,6 +53,11 @@ __all__ = [
     "KnowledgeSource",
     "LLMRun",
     "Message",
+    "QAEvaluationResult",
+    "QAEvaluationRun",
+    "QAFeedback",
+    "QAImprovementProposal",
+    "QATestCase",
     "RefreshToken",
     "RegistrationLink",
     "RuleExecution",

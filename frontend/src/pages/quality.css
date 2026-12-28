@@ -1,0 +1,16 @@
+.qa-page { display: flex; flex-direction: column; gap: 16px; }
+.qa-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.qa-section { display: flex; flex-direction: column; gap: 14px; }
+.qa-toolbar { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.qa-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.qa-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.qa-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; flex-wrap: wrap; }
+.qa-item-main { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 220px; }
+.qa-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qa-form { display: flex; flex-direction: column; gap: 12px; }
+.qa-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.qa-results { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
+.qa-result-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+.qa-reply { margin: 0; white-space: pre-wrap; }
+.qa-checks-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.qa-compare-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }

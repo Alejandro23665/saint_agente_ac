@@ -478,6 +478,8 @@ El directorio y las fichas del Módulo 03 se describen en [CRM de clientes](FASE
 
 El motor de automatizaciones del Módulo 04 se describe en [Motor de reglas y acciones](FASE1_MOTOR_REGLAS.md).
 
+El banco de pruebas y control de calidad del Módulo 05 se describen en [Control de calidad del agente](FASE1_CONTROL_CALIDAD.md).
+
 | Ruta | Qué hace |
 | --- | --- |
 | `GET /conversations` | La bandeja, la más reciente primero. Filtros: `status`, `mode`, `mine`, `number_id`, `q` (nombre o teléfono); página siguiente con `before` |

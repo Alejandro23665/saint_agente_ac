@@ -281,6 +281,11 @@ export function SimpleHome() {
             <span className="simple-action-label">Reglas</span>
           </Link>
 
+          <Link to="/calidad" className="simple-action">
+            <span className="simple-circle simple-circle-blue"><Icon name="shield" size={26} /></span>
+            <span className="simple-action-label">Calidad</span>
+          </Link>
+
           <button type="button" className="simple-action" onClick={() => setOrdersOpen(true)}>
             <span className="simple-circle simple-circle-violet">
               <Icon name="package" size={26} />
