@@ -28,6 +28,7 @@ import { SaintOnboarding } from "./saint/SaintOnboarding";
 import { SimpleHome } from "./simple/SimpleHome";
 
 const Customers = lazy(() => import("./pages/Customers").then((module) => ({ default: module.Customers })));
+const Rules = lazy(() => import("./pages/Rules").then((module) => ({ default: module.Rules })));
 
 function Splash() {
   return (
@@ -108,6 +109,7 @@ export function App() {
         <Route path="numeros" element={<Numbers />} />
         <Route path="bandeja/:id?" element={<Inbox />} />
         <Route path="clientes/:id?" element={<Suspense fallback={<Splash />}><Customers /></Suspense>} />
+        <Route path="reglas" element={<Suspense fallback={<Splash />}><Rules /></Suspense>} />
         <Route path="historial/:id?" element={<History />} />
         <Route path="agente" element={<AgentFrame />}>
           <Route index element={<AgentHub />} />

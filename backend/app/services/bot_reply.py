@@ -29,7 +29,16 @@ from app.core.config import get_settings
 from app.db.session import SessionFactory, tenant_session
 from app.integrations.embeddings import Embedder
 from app.integrations.llm import LLMClient, LLMError, LLMReply
-from app.models import CatalogItem, Contact, Conversation, HandoffEvent, LLMRun, Message, Tenant
+from app.models import (
+    CatalogItem,
+    ChannelInstance,
+    Contact,
+    Conversation,
+    HandoffEvent,
+    LLMRun,
+    Message,
+    Tenant,
+)
 from app.models.enums import (
     Channel,
     ContentType,
@@ -50,6 +59,7 @@ from app.services import (
     hours,
     inbound_media,
     knowledge,
+    rules,
     subscription,
     usage,
 )
@@ -173,6 +183,36 @@ async def answer_conversation(
                 )
             await _mark_processed(session, pending_ids)
             return ReplyResult(ReplyOutcome.HANDOFF, reply_id)
+        # Cancelar temporizadores de inactividad previos porque llegó actividad del cliente.
+        await rules.cancel_inactivity_timers(session, conversation_id, "customer_message")
+        contact = await session.get(Contact, conversation.contact_id)
+        instance = await session.get(ChannelInstance, conversation.channel_instance_id)
+        channel_name = instance.channel.value if instance else Channel.WHATSAPP.value
+        agent_for_rules = await agents.get_agent(session, conversation)
+        rule_ctx = await rules.build_inbound_context(
+            session,
+            tenant=tenant,
+            conversation=conversation,
+            contact=contact,
+            channel=channel_name,
+            agent_id=agent_for_rules.id,
+            fresh=fresh,
+            business_open=open_now,
+        )
+        rule_outcome = await rules.evaluate_and_execute(session, rule_ctx)
+        if rule_outcome.handoff_triggered:
+            await _mark_processed(session, pending_ids)
+            return ReplyResult(ReplyOutcome.HANDOFF, rule_outcome.reply_message_id)
+        if rule_outcome.suppress_ai_reply:
+            if rule_outcome.reply_message_id is not None:
+                await rules.schedule_inactivity_timers(
+                    session, tenant_id, conversation, channel=channel_name
+                )
+            await _mark_processed(session, pending_ids)
+            return ReplyResult(
+                ReplyOutcome.REPLIED if rule_outcome.reply_message_id else ReplyOutcome.NOTHING,
+                rule_outcome.reply_message_id,
+            )
         # Horario (bloque 4.6): fuera de horario el bot no contesta con la IA; avisa al
         # cliente con el mensaje configurado y deja la conversación marcada para una persona.
         if not open_now:
@@ -221,6 +261,12 @@ async def answer_conversation(
         model, agent_prompt = agent.model, agent.system_prompt
         agent_name, agent_tone = agent.name, agent.tone
         agent_emojis, agent_rules = agent.use_emojis, agent.rules
+        if rule_outcome.knowledge_instruction:
+            agent_rules = (
+                f"{agent_rules}\n{rule_outcome.knowledge_instruction}"
+                if agent_rules
+                else rule_outcome.knowledge_instruction
+            )
         agent_handoff = agents.handoff_instructions_of(agent.handoff_rules)
         business_context = agents.render_business_context(tenant)
         catalog_items = list(
@@ -386,6 +432,9 @@ async def answer_conversation(
         )
         await session.execute(
             update(Message).where(Message.id == reply_id).values(llm_run_id=run.id)
+        )
+        await rules.schedule_inactivity_timers(
+            session, tenant_id, conversation, channel=channel_name
         )
         await _mark_processed(session, pending_ids)
         logger.info(
