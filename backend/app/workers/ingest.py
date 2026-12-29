@@ -36,7 +36,7 @@ from app.integrations.facebook import FacebookClient
 from app.integrations.inbound_media import OpenRouterMedia
 from app.integrations.instagram import InstagramClient
 from app.integrations.llm import build_llm
-from app.services import agents, conversation_intelligence, inbound_media, rules
+from app.services import agents, conversation_intelligence, followups, inbound_media, rules
 from app.services.bot_reply import (
     DEBOUNCE_SECONDS,
     ReplyOutcome,
@@ -261,6 +261,18 @@ async def requeue_stuck_events(ctx: dict[str, Any]) -> int:
     for timer_id, tenant_id in await rules.find_due_timers(factory=ctx["factory"]):
         conv_id, outbound_id = await rules.fire_due_timer(
             timer_id, tenant_id, factory=ctx["factory"]
+        )
+        if outbound_id is not None:
+            queued += await enqueue_outbound(ctx["redis"], outbound_id, tenant_id)
+        if conv_id is not None:
+            await events.publish(
+                ctx["redis"], tenant_id, events.CONVERSATION_CHANGED, conversation_id=conv_id
+            )
+    for tenant_id in await followups.find_active_tenants(factory=ctx["factory"]):
+        await followups.discover_for_tenant(tenant_id, factory=ctx["factory"])
+    for job_id, tenant_id in await followups.find_due_jobs(factory=ctx["factory"]):
+        conv_id, outbound_id = await followups.execute_due_job(
+            job_id, tenant_id, factory=ctx["factory"]
         )
         if outbound_id is not None:
             queued += await enqueue_outbound(ctx["redis"], outbound_id, tenant_id)

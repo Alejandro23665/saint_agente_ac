@@ -476,6 +476,12 @@ async def save_customer(
             changes["consent"],
             changes.get("consent_evidence"),
         )
+        if changes["consent"] == "withdrawn":
+            from app.services import followups
+
+            await followups.cancel_for_contact(
+                session, contact.id, "contact_opted_out", actor_user_id=member.user_id
+            )
     if body.tag_ids is not None:
         await _replace_tags(session, contact, body.tag_ids)
     if body.values is not None:

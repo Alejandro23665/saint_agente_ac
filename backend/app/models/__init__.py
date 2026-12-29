@@ -12,6 +12,7 @@ from app.models.contact import Contact
 from app.models.conversation import Conversation
 from app.models.crm import CRMActivity, CRMContactTag, CRMField, CRMTag
 from app.models.external_data_source import ExternalDataSource
+from app.models.followups import FollowupJob, FollowupRule
 from app.models.handoff_event import HandoffEvent
 from app.models.knowledge_chunk import KnowledgeChunk
 from app.models.knowledge_source import KnowledgeSource
@@ -54,6 +55,8 @@ __all__ = [
     "CRMField",
     "CRMTag",
     "ExternalDataSource",
+    "FollowupJob",
+    "FollowupRule",
     "HandoffEvent",
     "KnowledgeChunk",
     "KnowledgeSource",

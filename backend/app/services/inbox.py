@@ -525,6 +525,11 @@ async def send_reply(
         conversation.last_outbound_at = now
         conversation.last_message_at = now
         conversation.needs_followup = False
+        from app.services import followups
+
+        await followups.cancel_for_conversation(
+            session, conversation_id, "human_taken", actor_user_id=member.user_id
+        )
         return message_id
 
 
@@ -539,6 +544,11 @@ async def take(
             _change_mode(session, conversation, ConversationMode.HUMAN, HandoffReason.PANEL, member)
         conversation.assigned_user_id = member.user_id
         conversation.needs_followup = False
+        from app.services import followups
+
+        await followups.cancel_for_conversation(
+            session, conversation_id, "human_taken", actor_user_id=member.user_id
+        )
 
 
 async def release(
@@ -611,6 +621,11 @@ async def close(
         conversation.status = ConversationStatus.CLOSED
         conversation.closed_at = func.now()
         conversation.needs_followup = False
+        from app.services import followups
+
+        await followups.cancel_for_conversation(
+            session, conversation_id, "conversation_closed", actor_user_id=member.user_id
+        )
         audit.record(
             session,
             tenant_id=member.tenant_id,

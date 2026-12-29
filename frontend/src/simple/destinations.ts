@@ -2,6 +2,7 @@ export const destinations = [
   ["conversaciones", "Conversaciones", "/bandeja", "chats mensajes pedidos bandeja"],
   ["clientes", "Clientes", "/clientes", "contactos crm"],
   ["embudos", "Embudos", "/embudos", "ventas oportunidades pipeline"],
+  ["seguimientos", "Seguimientos", "/seguimientos", "automatico recordatorios seguimiento"],
   ["agente", "Mi agente", "/agente", "bot"],
   ["catalogo", "Catálogo", "/agente/catalogo", "productos servicios precios"],
   ["horario", "Horarios", "/cuenta/horario", "abierto cerrado"],

@@ -26,7 +26,7 @@
 
     # Rutas de API (nota: las rutas del SPA /admin* con Accept: text/html caen al SPA).
     @api_paths {
-        path /health /auth/* /tenant /tenant/* /numbers /numbers/* /instagram /instagram/* /conversations /conversations/* /customers /customers/* /rules /rules/* /qa /qa/* /pipelines /pipelines/* /agent /agent/* /hours /knowledge /knowledge/* /usage /usage/* /webhooks/* /registration /registration/*
+        path /health /auth/* /tenant /tenant/* /numbers /numbers/* /instagram /instagram/* /conversations /conversations/* /customers /customers/* /rules /rules/* /qa /qa/* /pipelines /pipelines/* /followups /followups/* /agent /agent/* /hours /knowledge /knowledge/* /usage /usage/* /webhooks/* /registration /registration/*
     }
     handle @api_paths {
         reverse_proxy api:8000
