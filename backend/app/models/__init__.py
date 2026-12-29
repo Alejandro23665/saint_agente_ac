@@ -13,6 +13,7 @@ from app.models.campaigns import (
 )
 from app.models.catalog_item import CatalogItem
 from app.models.channel_instance import ChannelInstance
+from app.models.commerce import Quote, QuoteItem, QuoteVersion, SalesOrder
 from app.models.contact import Contact
 from app.models.conversation import Conversation
 from app.models.crm import CRMActivity, CRMContactTag, CRMField, CRMTag
@@ -72,12 +73,16 @@ __all__ = [
     "QAFeedback",
     "QAImprovementProposal",
     "QATestCase",
+    "Quote",
+    "QuoteItem",
+    "QuoteVersion",
     "RefreshToken",
     "RegistrationLink",
     "RuleExecution",
     "RuleTimer",
     "SalesOpportunity",
     "SalesOpportunityEvent",
+    "SalesOrder",
     "SalesPipeline",
     "SalesStage",
     "Tenant",

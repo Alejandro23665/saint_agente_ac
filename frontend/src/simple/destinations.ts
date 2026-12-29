@@ -4,6 +4,8 @@ export const destinations = [
   ["embudos", "Embudos", "/embudos", "ventas oportunidades pipeline"],
   ["seguimientos", "Seguimientos", "/seguimientos", "automatico recordatorios seguimiento"],
   ["campanas", "Campañas", "/campanas", "whatsapp plantillas difusion audiencias"],
+  ["cotizaciones", "Cotizaciones", "/cotizaciones", "propuestas presupuestos pdf"],
+  ["pedidos", "Pedidos", "/pedidos", "ordenes ventas entregas"],
   ["agente", "Mi agente", "/agente", "bot"],
   ["catalogo", "Catálogo", "/agente/catalogo", "productos servicios precios"],
   ["horario", "Horarios", "/cuenta/horario", "abierto cerrado"],
