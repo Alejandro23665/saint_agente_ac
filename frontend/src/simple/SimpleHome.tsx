@@ -19,6 +19,7 @@ import { PanelTour } from "./PanelTour";
 const shortcutIcons: Record<string, string> = {
   clientes: "team",
   embudos: "package",
+  soporte: "help",
   catalogo: "layers",
   horario: "calendar",
   reglas: "sliders",

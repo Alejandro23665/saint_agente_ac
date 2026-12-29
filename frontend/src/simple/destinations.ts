@@ -1,6 +1,7 @@
 export const destinations = [
   ["conversaciones", "Conversaciones", "/bandeja", "chats mensajes pedidos bandeja"],
   ["clientes", "Clientes", "/clientes", "contactos crm"],
+  ["soporte", "Soporte", "/soporte", "tickets casos reclamos asistencia"],
   ["embudos", "Embudos", "/embudos", "ventas oportunidades pipeline"],
   ["agente", "Mi agente", "/agente", "bot"],
   ["catalogo", "Catálogo", "/agente/catalogo", "productos servicios precios"],

@@ -975,3 +975,10 @@ encontrar a la persona o resolver el enlace antes de saber su negocio).
 
 Las claves (Anthropic, OpenRouter, Groq, Evolution, R2) van **solo** en el archivo
 `.env` del servidor. Nunca en el código, en git ni en el chat.
+
+## Soporte y tickets (Fase 3, módulo 01)
+
+La rama de soporte incorpora casos vinculados al CRM, conversaciones y oportunidades,
+notas privadas, historial, respuestas revisadas y sugerencias de IA. Consulta
+[FASE3_SOPORTE.md](FASE3_SOPORTE.md) para el diseño, el uso y las verificaciones
+requeridas antes de integrar la migración.

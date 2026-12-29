@@ -30,6 +30,7 @@ import { SimpleHome } from "./simple/SimpleHome";
 const Customers = lazy(() => import("./pages/Customers").then((module) => ({ default: module.Customers })));
 const Rules = lazy(() => import("./pages/Rules").then((module) => ({ default: module.Rules })));
 const Quality = lazy(() => import("./pages/Quality").then((module) => ({ default: module.Quality })));
+const Support = lazy(() => import("./pages/Support").then((m) => ({ default: m.Support })));
 const Pipelines = lazy(() => import("./pages/Pipelines").then((module) => ({ default: module.Pipelines })));
 
 function Splash() {
@@ -113,6 +114,7 @@ export function App() {
         <Route path="clientes/:id?" element={<Suspense fallback={<Splash />}><Customers /></Suspense>} />
         <Route path="reglas" element={<Suspense fallback={<Splash />}><Rules /></Suspense>} />
         <Route path="calidad" element={<Suspense fallback={<Splash />}><Quality /></Suspense>} />
+        <Route path="soporte/:id?" element={<Suspense fallback={<Splash />}><Support /></Suspense>} />
         <Route path="embudos" element={<Suspense fallback={<Splash />}><Pipelines /></Suspense>} />
         <Route path="historial/:id?" element={<History />} />
         <Route path="agente" element={<AgentFrame />}>

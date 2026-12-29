@@ -30,6 +30,7 @@ from app.api import (
     qa,
     registration,
     rules,
+    support,
     tenant,
     usage,
     webhooks,
@@ -101,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(rules.router)
     app.include_router(qa.router)
     app.include_router(pipelines.router)
+    app.include_router(support.router)
     app.include_router(catalog.router)
     app.include_router(data_sources.router)
     app.include_router(agent.router)
