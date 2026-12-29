@@ -3,6 +3,7 @@
 Alembic lee Base.metadata; si un modelo no se importa aquí, Alembic no lo ve.
 """
 
+from app.models.agenda import AgendaService, AgendaSettings, Appointment, AppointmentEvent
 from app.models.agent import Agent
 from app.models.agent_version import AgentVersion
 from app.models.audit_log import AuditLog
@@ -42,6 +43,10 @@ from app.models.user import User
 from app.models.webhook_event import WebhookEvent
 
 __all__ = [
+    "AgendaService",
+    "AgendaSettings",
+    "Appointment",
+    "AppointmentEvent",
     "Agent",
     "AgentVersion",
     "AuditLog",

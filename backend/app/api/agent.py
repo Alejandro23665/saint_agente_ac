@@ -367,7 +367,8 @@ async def navigate_panel(
         redis_from(request), scope="panel_guide", key=str(member.user_id), limit=12
     )
     choices = (
-        "conversaciones historial clientes soporte reglas calidad agente personalidad intenciones "
+        "conversaciones historial clientes soporte agenda reglas calidad agente "
+        "personalidad intenciones "
         "contenido catalogo fuentes cuenta negocio horario whatsapp instagram equipo ajustes "
         "consumo pendientes resumen ficha borrador asignar cerrar tomar devolver desconocido"
     )

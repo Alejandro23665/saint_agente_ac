@@ -75,6 +75,8 @@ class Conversation(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
     summary_message_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("messages.id", ondelete="SET NULL", use_alter=True)
     )
+    # Ofertas temporales emitidas por el backend; no se exponen en la API de bandeja.
+    agenda_offer: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     intelligence: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     analysis_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     analysis_attempts: Mapped[int] = mapped_column(server_default="0")

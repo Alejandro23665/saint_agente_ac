@@ -51,6 +51,7 @@ from app.models.enums import (
     TranscriptionStatus,
 )
 from app.services import (
+    agenda_ai,
     agents,
     catalog,
     conversation_intelligence,
@@ -246,6 +247,23 @@ async def answer_conversation(
             )
             await _mark_processed(session, pending_ids)
             return ReplyResult(ReplyOutcome.REPLIED, reply_id)
+        # Un código exacto ya es la confirmación del cliente. Se resuelve sin otra
+        # llamada a IA, con las comprobaciones de conversación y suscripción vigentes.
+        last_customer_text = (
+            (fresh[-1].text or "") if fresh[-1].content_type == ContentType.TEXT else ""
+        )
+        if agenda_ai.confirmation(last_customer_text):
+            answer = await agenda_ai.execute(
+                session, tenant, conversation, agenda_ai.BOOK, {}, last_customer_text
+            )
+            reply_id = await queue_text(
+                session, conversation_id, answer, sender_type=SenderType.BOT
+            )
+            await rules.schedule_inactivity_timers(
+                session, tenant_id, conversation, channel=channel_name
+            )
+            await _mark_processed(session, pending_ids)
+            return ReplyResult(ReplyOutcome.REPLIED, reply_id)
         if llm is None:
             if any(message.transcription_status == TranscriptionStatus.DONE for message in fresh):
                 conversation.needs_followup = True
@@ -280,6 +298,10 @@ async def answer_conversation(
         catalog_context = catalog.render_catalog_context(catalog_items)
         customer_context = await crm.agent_context(session, conversation)
         tools = agents.build_tools(agent)
+        agenda_enabled = await agenda_ai.enabled(session, tenant_id)
+        agenda_instruction = agenda_ai.instruction(agenda_enabled, tenant.timezone)
+        if agenda_enabled:
+            tools = [*tools, *agenda_ai.TOOLS]
         history = await agents.build_history(session, conversation_id)
         question = "\n".join(agents.message_content(message) for message in fresh)[-24_000:]
         memory = await conversation_intelligence.relevant_memory(
@@ -315,6 +337,7 @@ async def answer_conversation(
         catalog_context=catalog_context,
         customer_context=customer_context,
     )
+    system += "\n\n" + agenda_instruction
     reply: LLMReply | None = None
     try:
         reply = await llm.reply(model=model, system=system, messages=history, tools=tools)
@@ -394,6 +417,30 @@ async def answer_conversation(
             logger.info("Conversación %s: respuesta descartada, llegaron mensajes", conversation_id)
             return ReplyResult(ReplyOutcome.WAIT, wait_seconds=debounce_seconds)
 
+        # La confirmación escrita y las herramientas de agenda se resuelven con datos
+        # reales bajo la misma transacción que registra la respuesta. Nunca usar texto
+        # inventado por el modelo como comprobante de la reserva.
+        agenda_tool = (
+            reply.tool_name if reply is not None and reply.tool_name in agenda_ai.NAMES else None
+        )
+        if failure is None and agenda_tool:
+            answer = await agenda_ai.execute(
+                session, tenant, conversation, agenda_tool,
+                reply.tool_input or {}, last_customer_text,
+            )
+            await session.flush()
+            reply_id = await queue_text(
+                session, conversation_id, answer, sender_type=SenderType.BOT
+            )
+            await session.execute(
+                update(Message).where(Message.id == reply_id).values(llm_run_id=run.id)
+            )
+            await rules.schedule_inactivity_timers(
+                session, tenant_id, conversation, channel=channel_name
+            )
+            await _mark_processed(session, pending_ids)
+            return ReplyResult(ReplyOutcome.REPLIED, reply_id)
+
         if reply is not None and reply.tool_name == agents.HANDOFF_TOOL_NAME:
             # La IA pidió pasar la conversación a una persona (bloque 4.6): el bot se
             # aparta, guarda el motivo en handoff_events.note y avisa al cliente.
@@ -428,7 +475,8 @@ async def answer_conversation(
 
         await session.flush()
         reply_id = await queue_text(
-            session, conversation_id, reply.text, sender_type=SenderType.BOT
+            session, conversation_id, agenda_ai.guard_free_text(reply.text),
+            sender_type=SenderType.BOT
         )
         await session.execute(
             update(Message).where(Message.id == reply_id).values(llm_run_id=run.id)

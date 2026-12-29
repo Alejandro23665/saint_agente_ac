@@ -286,6 +286,7 @@ export function CustomerProfile({ id, onSaved }: { id: string; onSaved?: () => v
         </div>
         <div className="row">
           <Link className="btn btn-secondary btn-small" to={`/soporte?cliente=${id}`}>Casos de soporte</Link>
+          <Link className="btn btn-secondary btn-small" to={`/agenda?cliente=${id}`}>Citas</Link>
           <Button variant="secondary" small icon="edit" onClick={() => setEditing(true)}>Editar ficha</Button>
         </div>
       </header>

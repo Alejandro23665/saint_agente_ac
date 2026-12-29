@@ -15,14 +15,14 @@ RLS_TABLES = {name for name, t in Base.metadata.tables.items() if "tenant_id" in
 }
 
 
-async def test_crea_las_39_tablas(owner_engine: AsyncEngine) -> None:
+async def test_crea_las_43_tablas(owner_engine: AsyncEngine) -> None:
     async with owner_engine.connect() as conn:
         rows = await conn.execute(
             text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
         )
         tables = {r[0] for r in rows} - {"alembic_version"}
     assert tables == set(Base.metadata.tables)
-    assert len(tables) == 39
+    assert len(tables) == 43
 
 
 def test_modelos_y_migracion_coinciden(migrated_database: str) -> None:
@@ -40,7 +40,7 @@ async def test_rls_activado_y_forzado(owner_engine: AsyncEngine) -> None:
             )
         )
         protected = {r[0] for r in rows}
-    assert len(RLS_TABLES) == 36
+    assert len(RLS_TABLES) == 40
     assert protected == RLS_TABLES
 
 
