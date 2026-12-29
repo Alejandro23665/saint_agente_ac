@@ -37,6 +37,7 @@ const shortcutIcons: Record<string, string> = {
   negocio: "store",
   whatsapp: "phoneCall",
   instagram: "instagram",
+  comentarios_ig: "instagram",
   equipo: "team",
   ajustes: "settings",
   consumo: "chart",

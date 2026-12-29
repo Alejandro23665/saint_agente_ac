@@ -21,6 +21,7 @@ export const destinations = [
   ["negocio", "Datos del negocio", "/cuenta/negocio", "empresa"],
   ["whatsapp", "WhatsApp", "/cuenta/telefono", "conectar numero qr telefono"],
   ["instagram", "Instagram", "/cuenta/instagram", "conectar"],
+  ["comentarios_ig", "Comentarios IG", "/instagram/comentarios", "instagram comentarios respuestas"],
   ["equipo", "Equipo", "/equipo", "invitar miembros"],
   ["ajustes", "Ajustes", "/ajustes", "perfil foto color tema contraseña apariencia"],
   ["consumo", "Consumo", "/consumo", "plan tokens"],

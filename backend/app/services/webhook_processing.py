@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.db.session import SessionFactory, tenant_session
 from app.models import Message, WebhookEvent
 from app.models.enums import WebhookEventStatus
-from app.services import connection_events, message_ingest, meta_ingest
+from app.services import connection_events, instagram_comments, message_ingest, meta_ingest
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +45,7 @@ HANDLERS: dict[str, Handler] = {
     # Instagram (Meta).
     "meta:message": meta_ingest.handle_meta_message,
     "meta:read": meta_ingest.handle_meta_read,
+    "meta:comment": instagram_comments.handle_meta_comment,
 }
 
 

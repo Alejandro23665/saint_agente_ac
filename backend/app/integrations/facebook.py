@@ -29,10 +29,11 @@ from app.core.config import Settings, get_settings
 DIALOG_URL = "https://www.facebook.com/{version}/dialog/oauth"
 GRAPH_URL = "https://graph.facebook.com"
 
-# Permisos de Facebook Login para leer la Página, su cuenta de Instagram y sus mensajes.
+# Permisos de Facebook Login para leer la Página, su cuenta de Instagram, mensajes y comentarios.
 SCOPES = (
     "instagram_basic",
     "instagram_manage_messages",
+    "instagram_manage_comments",
     "pages_show_list",
     "pages_manage_metadata",
     "business_management",
@@ -291,6 +292,48 @@ class FacebookClient:
         if not message_id:
             raise FacebookError("Meta no confirmó el mensaje enviado")
         return SentMessage(message_id=str(message_id))
+
+    async def reply_to_comment(
+        self, page_token: str, comment_id: str, message: str
+    ) -> SentMessage:
+        """Publica una respuesta pública a un comentario de Instagram vía Graph API."""
+        data = await self._request(
+            "POST",
+            f"{GRAPH_URL}/{self._version}/{comment_id}/replies",
+            params={"access_token": page_token},
+            json={"message": message},
+        )
+        reply_id = data.get("id")
+        if not reply_id:
+            raise FacebookError("Meta no confirmó la respuesta pública al comentario")
+        return SentMessage(message_id=str(reply_id))
+
+    async def send_private_reply(
+        self, ig_user_id: str, page_token: str, comment_id: str, text: str
+    ) -> SentMessage:
+        """Envía una única respuesta privada (DM) asociada a un comentario (ventana 7 días)."""
+        data = await self._request(
+            "POST",
+            f"{GRAPH_URL}/{self._version}/{ig_user_id}/messages",
+            params={"access_token": page_token},
+            json={"recipient": {"comment_id": comment_id}, "message": {"text": text}},
+        )
+        message_id = data.get("message_id") or data.get("id")
+        if not message_id:
+            raise FacebookError("Meta no confirmó la respuesta privada al comentario")
+        return SentMessage(message_id=str(message_id))
+
+    async def get_media(self, page_token: str, media_id: str) -> dict[str, Any]:
+        """Obtiene el contexto disponible de la publicación (caption, permalink, tipo)."""
+        data = await self._request(
+            "GET",
+            f"{GRAPH_URL}/{self._version}/{media_id}",
+            params={
+                "fields": "id,caption,permalink,media_type,media_product_type,timestamp",
+                "access_token": page_token,
+            },
+        )
+        return data if isinstance(data, dict) else {}
 
     # --- Interno ---------------------------------------------------------------------
 

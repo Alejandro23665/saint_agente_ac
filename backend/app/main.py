@@ -27,6 +27,7 @@ from app.api import (
     followups,
     health,
     instagram,
+    instagram_comments,
     knowledge,
     numbers,
     pipelines,
@@ -99,6 +100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tenant.router)
     app.include_router(numbers.router)
     app.include_router(instagram.router)
+    app.include_router(instagram_comments.router)
     app.include_router(conversations.router)
     app.include_router(crm.router)
     app.include_router(rules.router)
