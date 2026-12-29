@@ -36,7 +36,14 @@ from app.integrations.facebook import FacebookClient
 from app.integrations.inbound_media import OpenRouterMedia
 from app.integrations.instagram import InstagramClient
 from app.integrations.llm import build_llm
-from app.services import agents, conversation_intelligence, followups, inbound_media, rules
+from app.services import (
+    agents,
+    campaigns,
+    conversation_intelligence,
+    followups,
+    inbound_media,
+    rules,
+)
 from app.services.bot_reply import (
     DEBOUNCE_SECONDS,
     ReplyOutcome,
@@ -280,6 +287,13 @@ async def requeue_stuck_events(ctx: dict[str, Any]) -> int:
             await events.publish(
                 ctx["redis"], tenant_id, events.CONVERSATION_CHANGED, conversation_id=conv_id
             )
+    for campaign_id, tenant_id in await campaigns.find_due_campaigns(factory=ctx["factory"]):
+        await campaigns.process_campaign_batch(
+            campaign_id,
+            tenant_id,
+            sender=ctx.get("whatsapp_cloud_sender"),
+            factory=ctx["factory"],
+        )
     if queued:
         logger.info("Barrido: %s trabajos pendientes vueltos a encolar", queued)
     # Mensajes atascados en 'sending' (sin confirmación de Evolution): quedan fallidos y

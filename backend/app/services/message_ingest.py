@@ -368,9 +368,10 @@ async def store_parsed(
 
         await followups.cancel_for_conversation(session, conversation_id, "human_taken")
     elif sender is SenderType.CONTACT:
-        from app.services import followups
+        from app.services import campaigns, followups
 
         await followups.cancel_for_conversation(session, conversation_id, "customer_replied")
+        await campaigns.record_reply_for_contact(session, contact_id)
     return message_id
 
 

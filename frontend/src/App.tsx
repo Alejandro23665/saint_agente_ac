@@ -32,6 +32,7 @@ const Rules = lazy(() => import("./pages/Rules").then((module) => ({ default: mo
 const Quality = lazy(() => import("./pages/Quality").then((module) => ({ default: module.Quality })));
 const Pipelines = lazy(() => import("./pages/Pipelines").then((module) => ({ default: module.Pipelines })));
 const Followups = lazy(() => import("./pages/Followups").then((module) => ({ default: module.Followups })));
+const Campaigns = lazy(() => import("./pages/Campaigns").then((module) => ({ default: module.Campaigns })));
 
 function Splash() {
   return (
@@ -116,6 +117,7 @@ export function App() {
         <Route path="calidad" element={<Suspense fallback={<Splash />}><Quality /></Suspense>} />
         <Route path="embudos" element={<Suspense fallback={<Splash />}><Pipelines /></Suspense>} />
         <Route path="seguimientos" element={<Suspense fallback={<Splash />}><Followups /></Suspense>} />
+        <Route path="campanas" element={<Suspense fallback={<Splash />}><Campaigns /></Suspense>} />
         <Route path="historial/:id?" element={<History />} />
         <Route path="agente" element={<AgentFrame />}>
           <Route index element={<AgentHub />} />

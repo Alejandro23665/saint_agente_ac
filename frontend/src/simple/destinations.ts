@@ -3,6 +3,7 @@ export const destinations = [
   ["clientes", "Clientes", "/clientes", "contactos crm"],
   ["embudos", "Embudos", "/embudos", "ventas oportunidades pipeline"],
   ["seguimientos", "Seguimientos", "/seguimientos", "automatico recordatorios seguimiento"],
+  ["campanas", "Campañas", "/campanas", "whatsapp plantillas difusion audiencias"],
   ["agente", "Mi agente", "/agente", "bot"],
   ["catalogo", "Catálogo", "/agente/catalogo", "productos servicios precios"],
   ["horario", "Horarios", "/cuenta/horario", "abierto cerrado"],

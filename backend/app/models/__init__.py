@@ -6,6 +6,11 @@ Alembic lee Base.metadata; si un modelo no se importa aquí, Alembic no lo ve.
 from app.models.agent import Agent
 from app.models.agent_version import AgentVersion
 from app.models.audit_log import AuditLog
+from app.models.campaigns import (
+    WhatsAppCampaign,
+    WhatsAppCampaignRecipient,
+    WhatsAppTemplate,
+)
 from app.models.catalog_item import CatalogItem
 from app.models.channel_instance import ChannelInstance
 from app.models.contact import Contact
@@ -81,4 +86,7 @@ __all__ = [
     "UsageDaily",
     "User",
     "WebhookEvent",
+    "WhatsAppCampaign",
+    "WhatsAppCampaignRecipient",
+    "WhatsAppTemplate",
 ]
