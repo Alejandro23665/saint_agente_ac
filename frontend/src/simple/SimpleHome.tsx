@@ -20,6 +20,7 @@ const shortcutIcons: Record<string, string> = {
   clientes: "team",
   embudos: "package",
   soporte: "help",
+  agenda: "calendar",
   catalogo: "layers",
   horario: "calendar",
   reglas: "sliders",

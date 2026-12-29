@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api import (
     admin,
+    agenda,
     agent,
     auth,
     catalog,
@@ -103,6 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(qa.router)
     app.include_router(pipelines.router)
     app.include_router(support.router)
+    app.include_router(agenda.router)
     app.include_router(catalog.router)
     app.include_router(data_sources.router)
     app.include_router(agent.router)
