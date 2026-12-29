@@ -440,6 +440,9 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
                     <Button small variant="secondary" icon="team" onClick={() => setDialog("customer")}>
                       Abrir ficha del cliente
                     </Button>
+                    <Link className="btn btn-secondary btn-small" to={`/soporte?cliente=${c.contact.id}&conversacion=${c.id}`}>
+                      <Icon name="help" /> Casos de soporte
+                    </Link>
                     <Button small variant="secondary" icon="plus" onClick={() => setDialog("opportunity")}>
                       Nueva oportunidad
                     </Button>

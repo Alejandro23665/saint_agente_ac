@@ -483,49 +483,56 @@ async def send_reply(
 
     Quien llama debe encolar el envío después (enqueue_outbound), cuando ya se guardó.
     """
+    async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        return await queue_panel_reply(session, member, conversation_id, message_text)
+
+
+async def queue_panel_reply(
+    session: AsyncSession, member: Member, conversation_id: uuid.UUID, message_text: str,
+) -> uuid.UUID:
+    """Misma lógica de la bandeja, dentro de una transacción iniciada por el llamador."""
     message_text = message_text.strip()
     if not message_text:
         raise InvalidInputError("El mensaje está vacío")
     if len(message_text) > MAX_TEXT:
         raise InvalidInputError(f"El mensaje no puede pasar de {MAX_TEXT} caracteres")
-    async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-        conversation = await _lock(session, conversation_id)
-        _require_open(conversation)
-        opted_out_at = await session.scalar(
-            select(Contact.opted_out_at).where(Contact.id == conversation.contact_id)
+    conversation = await _lock(session, conversation_id)
+    _require_open(conversation)
+    opted_out_at = await session.scalar(
+        select(Contact.opted_out_at).where(Contact.id == conversation.contact_id)
+    )
+    if opted_out_at is not None:
+        raise ConflictError(conversation_signals.OPTOUT_NOTICE)
+    number = await session.get(ChannelInstance, conversation.channel_instance_id)
+    if number is None or number.deleted_at is not None:
+        raise ConflictError("El número de esta conversación ya no existe")
+    if conversation.mode is ConversationMode.BOT:
+        # Una persona contestó: el bot se aparta para no responder encima.
+        _change_mode(session, conversation, ConversationMode.HUMAN, HandoffReason.PANEL, member)
+    if conversation.assigned_user_id is None:
+        conversation.assigned_user_id = member.user_id
+    message_id = await queue_text(
+        session,
+        conversation_id,
+        message_text,
+        sender_type=SenderType.HUMAN_PANEL,
+        sender_user_id=member.user_id,
+    )
+    # Lo que el cliente escribió antes ya lo atendió una persona: el bot no lo contesta.
+    await session.execute(
+        update(Message)
+        .where(
+            Message.conversation_id == conversation_id,
+            Message.direction == MessageDirection.INBOUND,
+            Message.processed_at.is_(None),
         )
-        if opted_out_at is not None:
-            raise ConflictError(conversation_signals.OPTOUT_NOTICE)
-        number = await session.get(ChannelInstance, conversation.channel_instance_id)
-        if number is None or number.deleted_at is not None:
-            raise ConflictError("El número de esta conversación ya no existe")
-        if conversation.mode is ConversationMode.BOT:
-            # Una persona contestó: el bot se aparta para no responder encima.
-            _change_mode(session, conversation, ConversationMode.HUMAN, HandoffReason.PANEL, member)
-        if conversation.assigned_user_id is None:
-            conversation.assigned_user_id = member.user_id
-        message_id = await queue_text(
-            session,
-            conversation_id,
-            message_text,
-            sender_type=SenderType.HUMAN_PANEL,
-            sender_user_id=member.user_id,
-        )
-        # Lo que el cliente escribió antes ya lo atendió una persona: el bot no lo contesta.
-        await session.execute(
-            update(Message)
-            .where(
-                Message.conversation_id == conversation_id,
-                Message.direction == MessageDirection.INBOUND,
-                Message.processed_at.is_(None),
-            )
-            .values(processed_at=func.now())
-        )
-        now = func.now()
-        conversation.last_outbound_at = now
-        conversation.last_message_at = now
-        conversation.needs_followup = False
-        return message_id
+        .values(processed_at=func.now())
+    )
+    now = func.now()
+    conversation.last_outbound_at = now
+    conversation.last_message_at = now
+    conversation.needs_followup = False
+    return message_id
 
 
 async def take(

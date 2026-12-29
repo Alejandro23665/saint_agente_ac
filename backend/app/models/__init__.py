@@ -33,6 +33,7 @@ from app.models.qa import (
 from app.models.refresh_token import RefreshToken
 from app.models.registration_link import RegistrationLink
 from app.models.rules import AutomationRule, RuleExecution, RuleTimer
+from app.models.support import SupportEvent, SupportTicket
 from app.models.tenant import Tenant
 from app.models.tenant_invitation import TenantInvitation
 from app.models.tenant_membership import TenantMembership
@@ -72,6 +73,8 @@ __all__ = [
     "SalesOpportunityEvent",
     "SalesPipeline",
     "SalesStage",
+    "SupportEvent",
+    "SupportTicket",
     "Tenant",
     "TenantInvitation",
     "TenantMembership",

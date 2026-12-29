@@ -284,7 +284,10 @@ export function CustomerProfile({ id, onSaved }: { id: string; onSaved?: () => v
           <h2>{customer.name || customer.phone || "Cliente sin nombre"}</h2>
           <p className="muted">{[customer.company, CRM_ORIGIN[customer.origin]].filter(Boolean).join(" · ")}</p>
         </div>
-        <Button variant="secondary" small icon="edit" onClick={() => setEditing(true)}>Editar ficha</Button>
+        <div className="row">
+          <Link className="btn btn-secondary btn-small" to={`/soporte?cliente=${id}`}>Casos de soporte</Link>
+          <Button variant="secondary" small icon="edit" onClick={() => setEditing(true)}>Editar ficha</Button>
+        </div>
       </header>
       <div className="crm-badges">
         <StatusPill tone="ice">{SALES_STATUS[customer.status]}</StatusPill>
