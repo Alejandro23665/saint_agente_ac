@@ -13,10 +13,10 @@ import uuid
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.api.auth import Factory
-from app.db.session import system_session, tenant_session
+from app.db.session import tenant_session
 from app.models import CatalogItem, Tenant
 
 router = APIRouter(prefix="/public", tags=["publico"])
@@ -66,21 +66,32 @@ async def get_public_catalog(slug: str, factory: Factory) -> PublicCatalogOut:
     if not clean_slug or len(clean_slug) > 100:
         raise HTTPException(404, "Catálogo no encontrado")
 
-    async with system_session(factory=factory) as sys_db:
+    async with factory() as lookup_db, lookup_db.begin():
+        tenant_id = (
+            await lookup_db.execute(
+                text(
+                    "SELECT id FROM admin_list_tenants() "
+                    "WHERE lower(slug) = :slug AND is_active = true LIMIT 1"
+                ),
+                {"slug": clean_slug},
+            )
+        ).scalar_one_or_none()
+
+    if tenant_id is None:
+        raise HTTPException(404, "Catálogo no encontrado")
+
+    async with tenant_session(tenant_id, factory=factory) as db:
         tenant = (
-            await sys_db.execute(
+            await db.execute(
                 select(Tenant).where(
-                    Tenant.slug == clean_slug,
+                    Tenant.id == tenant_id,
                     Tenant.is_active.is_(True),
                     Tenant.deleted_at.is_(None),
                 )
             )
         ).scalar_one_or_none()
-
-    if tenant is None:
-        raise HTTPException(404, "Catálogo no encontrado")
-
-    async with tenant_session(tenant.id, factory=factory) as db:
+        if tenant is None:
+            raise HTTPException(404, "Catálogo no encontrado")
         rows = (
             await db.execute(
                 select(CatalogItem)
