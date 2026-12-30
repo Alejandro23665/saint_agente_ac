@@ -233,7 +233,18 @@ export function Finder({ initial, close }: { initial: string; close: () => void 
           </Link>
         ))}
         {Object.entries({
-          "Trabajo diario": ["inicio", "conversaciones", "historial", "clientes", "embudos", "agenda"],
+          "Trabajo diario": [
+            "inicio",
+            "conversaciones",
+            "historial",
+            "clientes",
+            "embudos",
+            "agenda",
+            "soporte",
+            "cotizaciones",
+            "pedidos",
+            "comentarios_ig",
+          ],
           "Agente y automatización": [
             "agente",
             "personalidad",
@@ -243,6 +254,8 @@ export function Finder({ initial, close }: { initial: string; close: () => void 
             "fuentes",
             "intenciones",
             "reglas",
+            "seguimientos",
+            "campanas",
             "calidad",
           ],
           "Negocio y cuenta": [

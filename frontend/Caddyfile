@@ -25,7 +25,7 @@
 
     # Rutas de la API FastAPI.
     @api_paths {
-        path /health /auth/* /tenant /tenant/* /numbers /numbers/* /instagram /instagram/* /conversations /conversations/* /customers /customers/* /rules /rules/* /qa /qa/* /pipelines /pipelines/* /support /support/* /appointments /appointments/* /agent /agent/* /hours /knowledge /knowledge/* /usage /usage/* /webhooks/* /registration /registration/*
+        path /health /auth/* /tenant /tenant/* /numbers /numbers/* /instagram /instagram/* /conversations /conversations/* /customers /customers/* /rules /rules/* /qa /qa/* /pipelines /pipelines/* /support /support/* /appointments /appointments/* /followups /followups/* /campaigns /campaigns/* /quotes /quotes/* /orders /orders/* /agent /agent/* /hours /knowledge /knowledge/* /usage /usage/* /webhooks/* /registration /registration/*
     }
     handle @api_paths {
         reverse_proxy {$API_UPSTREAM:http://api:8000}

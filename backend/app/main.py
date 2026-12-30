@@ -18,13 +18,17 @@ from app.api import (
     agenda,
     agent,
     auth,
+    campaigns,
     catalog,
+    commerce,
     conversations,
     crm,
     data_sources,
     events,
+    followups,
     health,
     instagram,
+    instagram_comments,
     knowledge,
     numbers,
     pipelines,
@@ -98,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(tenant.router)
     app.include_router(numbers.router)
     app.include_router(instagram.router)
+    app.include_router(instagram_comments.router)
     app.include_router(conversations.router)
     app.include_router(crm.router)
     app.include_router(rules.router)
@@ -105,6 +110,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(pipelines.router)
     app.include_router(support.router)
     app.include_router(agenda.router)
+    app.include_router(followups.router)
+    app.include_router(campaigns.router)
+    app.include_router(commerce.router)
     app.include_router(catalog.router)
     app.include_router(data_sources.router)
     app.include_router(agent.router)

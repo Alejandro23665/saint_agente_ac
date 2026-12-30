@@ -33,8 +33,12 @@ AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize"
 TOKEN_URL = "https://api.instagram.com/oauth/access_token"
 GRAPH_URL = "https://graph.instagram.com"
 
-# Permisos que se piden al conectar: lo básico del perfil y poder atender los mensajes.
-SCOPES = ("instagram_business_basic", "instagram_business_manage_messages")
+# Permisos que se piden al conectar: perfil, mensajes directos y comentarios.
+SCOPES = (
+    "instagram_business_basic",
+    "instagram_business_manage_messages",
+    "instagram_business_manage_comments",
+)
 
 DEFAULT_TIMEOUT = httpx.Timeout(20.0, connect=5.0)
 
@@ -215,14 +219,28 @@ class InstagramClient:
 
     # --- Webhook y envío -------------------------------------------------------------
 
-    async def subscribe(self, token: str) -> None:
-        """Pide a Meta que mande los mensajes de esta cuenta al webhook de Saint."""
-        await self._request(
-            "POST",
-            f"{GRAPH_URL}/{self._version}/me/subscribed_apps",
-            params={"subscribed_fields": "messages"},
-            headers={"Authorization": f"Bearer {token}"},
-        )
+    async def subscribe(self, token: str) -> bool:
+        """Pide a Meta que mande mensajes y comentarios al webhook de Saint.
+
+        Si la app de Meta aún no tiene permiso de comentarios, hace fallback a 'messages'
+        y devuelve False para no romper la conexión de mensajes directos.
+        """
+        try:
+            await self._request(
+                "POST",
+                f"{GRAPH_URL}/{self._version}/me/subscribed_apps",
+                params={"subscribed_fields": "messages,comments"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            return True
+        except InstagramError:
+            await self._request(
+                "POST",
+                f"{GRAPH_URL}/{self._version}/me/subscribed_apps",
+                params={"subscribed_fields": "messages"},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            return False
 
     async def unsubscribe(self, token: str) -> None:
         await self._request(
@@ -247,6 +265,44 @@ class InstagramClient:
         if not message_id:
             raise InstagramError("Meta no confirmó el mensaje enviado")
         return SentMessage(message_id=str(message_id))
+
+    async def reply_to_comment(self, token: str, comment_id: str, message: str) -> SentMessage:
+        """Publica una respuesta pública a un comentario de Instagram."""
+        data = await self._request(
+            "POST",
+            f"{GRAPH_URL}/{self._version}/{comment_id}/replies",
+            json={"message": message},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        reply_id = data.get("id")
+        if not reply_id:
+            raise InstagramError("Meta no confirmó la respuesta pública al comentario")
+        return SentMessage(message_id=str(reply_id))
+
+    async def send_private_reply(
+        self, token: str, ig_user_id: str, comment_id: str, text: str
+    ) -> SentMessage:
+        """Envía una única respuesta privada (DM) asociada a un comentario (ventana 7 días)."""
+        data = await self._request(
+            "POST",
+            f"{GRAPH_URL}/{self._version}/{ig_user_id}/messages",
+            json={"recipient": {"comment_id": comment_id}, "message": {"text": text}},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        message_id = data.get("message_id") or data.get("id")
+        if not message_id:
+            raise InstagramError("Meta no confirmó la respuesta privada al comentario")
+        return SentMessage(message_id=str(message_id))
+
+    async def get_media(self, token: str, media_id: str) -> dict[str, Any]:
+        """Obtiene el contexto disponible de la publicación (caption, permalink, tipo)."""
+        data = await self._request(
+            "GET",
+            f"{GRAPH_URL}/{self._version}/{media_id}",
+            params={"fields": "id,caption,permalink,media_type,media_product_type,timestamp"},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        return data if isinstance(data, dict) else {}
 
     # --- Interno ---------------------------------------------------------------------
 

@@ -33,6 +33,10 @@ const Quality = lazy(() => import("./pages/Quality").then((module) => ({ default
 const Agenda = lazy(() => import("./pages/Agenda").then((m) => ({ default: m.Agenda })));
 const Support = lazy(() => import("./pages/Support").then((m) => ({ default: m.Support })));
 const Pipelines = lazy(() => import("./pages/Pipelines").then((module) => ({ default: module.Pipelines })));
+const Followups = lazy(() => import("./pages/Followups").then((module) => ({ default: module.Followups })));
+const Campaigns = lazy(() => import("./pages/Campaigns").then((module) => ({ default: module.Campaigns })));
+const QuotesOrders = lazy(() => import("./pages/QuotesOrders").then((module) => ({ default: module.QuotesOrders })));
+const InstagramComments = lazy(() => import("./pages/InstagramComments").then((module) => ({ default: module.InstagramComments })));
 
 function Splash() {
   return (
@@ -118,6 +122,11 @@ export function App() {
         <Route path="agenda" element={<Suspense fallback={<Splash />}><Agenda /></Suspense>} />
         <Route path="soporte/:id?" element={<Suspense fallback={<Splash />}><Support /></Suspense>} />
         <Route path="embudos" element={<Suspense fallback={<Splash />}><Pipelines /></Suspense>} />
+        <Route path="seguimientos" element={<Suspense fallback={<Splash />}><Followups /></Suspense>} />
+        <Route path="campanas" element={<Suspense fallback={<Splash />}><Campaigns /></Suspense>} />
+        <Route path="cotizaciones" element={<Suspense fallback={<Splash />}><QuotesOrders initialTab="quotes" /></Suspense>} />
+        <Route path="pedidos" element={<Suspense fallback={<Splash />}><QuotesOrders initialTab="orders" /></Suspense>} />
+        <Route path="instagram/comentarios" element={<Suspense fallback={<Splash />}><InstagramComments /></Suspense>} />
         <Route path="historial/:id?" element={<History />} />
         <Route path="agente" element={<AgentFrame />}>
           <Route index element={<AgentHub />} />

@@ -364,6 +364,14 @@ async def store_parsed(
         # El dueño respondió desde su teléfono: la conversación pasa a modo humano para
         # que el bot no conteste encima (bloque 4.6).
         await _handoff_from_phone(session, conversation_id)
+        from app.services import followups
+
+        await followups.cancel_for_conversation(session, conversation_id, "human_taken")
+    elif sender is SenderType.CONTACT:
+        from app.services import campaigns, followups
+
+        await followups.cancel_for_conversation(session, conversation_id, "customer_replied")
+        await campaigns.record_reply_for_contact(session, contact_id)
     return message_id
 
 

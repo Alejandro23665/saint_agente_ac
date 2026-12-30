@@ -756,6 +756,18 @@ async def update_opportunity(
                 actor_user_id=member.user_id,
             )
         )
+    if opp.status != prev_status and opp.status in ("won", "lost"):
+        from app.services import followups
+
+        await followups.cancel_for_opportunity(
+            session, opp.id, "opportunity_closed", actor_user_id=member.user_id
+        )
+    elif opp.stage_id != prev_stage:
+        from app.services import followups
+
+        await followups.cancel_for_opportunity(
+            session, opp.id, "opportunity_changed", actor_user_id=member.user_id
+        )
     if opp.owner_user_id != prev_owner:
         session.add(
             SalesOpportunityEvent(
@@ -902,6 +914,9 @@ async def move_automated_opportunity(
         return opp
     prev_stage = opp.stage_id
     opp.stage_id = stage.id
+    from app.services import followups
+
+    await followups.cancel_for_opportunity(session, opp.id, "opportunity_changed")
     session.add(
         SalesOpportunityEvent(
             tenant_id=tenant_id,

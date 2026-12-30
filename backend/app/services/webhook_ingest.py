@@ -151,7 +151,7 @@ async def store_webhook_event(
 # --- Instagram (Meta) ---------------------------------------------------------------
 
 # Tipos de aviso de Instagram que sabemos procesar.
-META_HANDLED = frozenset({"meta:message", "meta:read"})
+META_HANDLED = frozenset({"meta:message", "meta:read", "meta:comment"})
 
 
 def verify_meta_signature(body: bytes, header: str | None, app_secret: str) -> bool:
@@ -237,6 +237,44 @@ async def store_meta_events(
                     event_id=event_id,
                     tenant_id=tenant_id,
                     event_type=event_type,
+                    status=WebhookEventStatus.PENDING,
+                    duplicate=event_id is None,
+                )
+            )
+        for change in entry.get("changes") or []:
+            if not isinstance(change, dict) or change.get("field") != "comments":
+                continue
+            value = change.get("value")
+            if not isinstance(value, dict) or not value.get("id"):
+                continue
+            external_id = str(value["id"])
+            comment_payload = {"entry_time": entry.get("time"), "value": value}
+            async with tenant_session(tenant_id, factory=factory) as session:
+                event_id = await session.scalar(
+                    insert(WebhookEvent)
+                    .values(
+                        tenant_id=tenant_id,
+                        channel_instance_id=instance_id,
+                        event_type="meta:comment",
+                        external_id=external_id,
+                        payload=comment_payload,
+                        status=WebhookEventStatus.PENDING,
+                    )
+                    .on_conflict_do_nothing(
+                        index_elements=["channel_instance_id", "event_type", "external_id"]
+                    )
+                    .returning(WebhookEvent.id)
+                )
+                await session.execute(
+                    update(ChannelInstance)
+                    .where(ChannelInstance.id == instance_id)
+                    .values(last_event_at=func.now())
+                )
+            stored.append(
+                StoredEvent(
+                    event_id=event_id,
+                    tenant_id=tenant_id,
+                    event_type="meta:comment",
                     status=WebhookEventStatus.PENDING,
                     duplicate=event_id is None,
                 )

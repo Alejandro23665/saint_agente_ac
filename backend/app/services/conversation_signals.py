@@ -117,6 +117,10 @@ async def record_preference(
         .returning(Contact.id)
     )
     if changed is not None:
+        if opted_out:
+            from app.services import followups
+
+            await followups.cancel_for_contact(session, contact_id, "contact_opted_out")
         audit.record(
             session, tenant_id=tenant_id, actor_user_id=None, action="contact.communication",
             entity_type="contact", entity_id=contact_id, diff={"opted_out": opted_out},

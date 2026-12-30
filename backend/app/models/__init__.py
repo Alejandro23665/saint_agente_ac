@@ -7,13 +7,25 @@ from app.models.agenda import AgendaService, AgendaSettings, Appointment, Appoin
 from app.models.agent import Agent
 from app.models.agent_version import AgentVersion
 from app.models.audit_log import AuditLog
+from app.models.campaigns import (
+    WhatsAppCampaign,
+    WhatsAppCampaignRecipient,
+    WhatsAppTemplate,
+)
 from app.models.catalog_item import CatalogItem
 from app.models.channel_instance import ChannelInstance
+from app.models.commerce import Quote, QuoteItem, QuoteVersion, SalesOrder
 from app.models.contact import Contact
 from app.models.conversation import Conversation
 from app.models.crm import CRMActivity, CRMContactTag, CRMField, CRMTag
 from app.models.external_data_source import ExternalDataSource
+from app.models.followups import FollowupJob, FollowupRule
 from app.models.handoff_event import HandoffEvent
+from app.models.instagram_comments import (
+    InstagramComment,
+    InstagramCommentEvent,
+    InstagramCommentReply,
+)
 from app.models.knowledge_chunk import KnowledgeChunk
 from app.models.knowledge_source import KnowledgeSource
 from app.models.llm_run import LLMRun
@@ -60,7 +72,12 @@ __all__ = [
     "CRMField",
     "CRMTag",
     "ExternalDataSource",
+    "FollowupJob",
+    "FollowupRule",
     "HandoffEvent",
+    "InstagramComment",
+    "InstagramCommentEvent",
+    "InstagramCommentReply",
     "KnowledgeChunk",
     "KnowledgeSource",
     "LLMRun",
@@ -70,12 +87,16 @@ __all__ = [
     "QAFeedback",
     "QAImprovementProposal",
     "QATestCase",
+    "Quote",
+    "QuoteItem",
+    "QuoteVersion",
     "RefreshToken",
     "RegistrationLink",
     "RuleExecution",
     "RuleTimer",
     "SalesOpportunity",
     "SalesOpportunityEvent",
+    "SalesOrder",
     "SalesPipeline",
     "SalesStage",
     "SupportEvent",
@@ -86,4 +107,7 @@ __all__ = [
     "UsageDaily",
     "User",
     "WebhookEvent",
+    "WhatsAppCampaign",
+    "WhatsAppCampaignRecipient",
+    "WhatsAppTemplate",
 ]
