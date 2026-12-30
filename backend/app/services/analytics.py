@@ -242,6 +242,27 @@ class AppliedFilters(BaseModel):
     agent_id: uuid.UUID | None
 
 
+class AuditCountItem(BaseModel):
+    label: str
+    count: int
+
+
+class AuditRecommendation(BaseModel):
+    title: str
+    detail: str
+    target_path: str
+    action_label: str
+
+
+class WeeklyAuditSummary(BaseModel):
+    top_intents: list[AuditCountItem]
+    top_loss_reasons: list[AuditCountItem]
+    unanswered_questions: list[str]
+    negative_sentiment_count: int
+    handoff_requested_count: int
+    recommendations: list[AuditRecommendation]
+
+
 class CommercialAnalyticsReport(BaseModel):
     timezone: str
     generated_at: datetime
@@ -255,6 +276,7 @@ class CommercialAnalyticsReport(BaseModel):
     quotes_and_orders: QuotesOrdersMetrics
     campaigns: CampaignsMetrics
     breakdowns: AnalyticsBreakdowns
+    weekly_audit: WeeklyAuditSummary
     definitions: list[MetricDefinition]
 
 
@@ -996,6 +1018,117 @@ async def build_commercial_report(
         )
         cursor += timedelta(days=1)
 
+    # 9) Auditor inteligente del periodo (100% basado en señales reales de Saint).
+    intent_counts: dict[str, int] = defaultdict(int)
+    negative_sentiment_count = 0
+    handoff_requested_count = 0
+    unanswered_questions: list[str] = []
+    seen_questions: set[str] = set()
+    for c in convs_created_in_period:
+        if c.needs_followup or c.mode == ConversationMode.HUMAN:
+            handoff_requested_count += 1
+        intel = c.intelligence if isinstance(c.intelligence, dict) else None
+        if not intel:
+            continue
+        intent_val = intel.get("intent")
+        if isinstance(intent_val, str) and intent_val.strip():
+            intent_counts[intent_val.strip()] += 1
+        if intel.get("sentiment") == "negative":
+            negative_sentiment_count += 1
+        pqs = intel.get("pending_questions")
+        if isinstance(pqs, list):
+            for q_item in pqs:
+                if isinstance(q_item, str):
+                    clean_q = q_item.strip()
+                    if clean_q and clean_q.lower() not in seen_questions:
+                        seen_questions.add(clean_q.lower())
+                        unanswered_questions.append(clean_q)
+
+    loss_counts: dict[str, int] = defaultdict(int)
+    for o in opps_lost_in_period:
+        reason = (o.close_reason or "").strip() or "Sin motivo especificado"
+        loss_counts[reason] += 1
+
+    top_intents = [
+        AuditCountItem(label=k, count=v)
+        for k, v in sorted(intent_counts.items(), key=lambda x: (-x[1], x[0]))[:5]
+    ]
+    top_loss_reasons = [
+        AuditCountItem(label=k, count=v)
+        for k, v in sorted(loss_counts.items(), key=lambda x: (-x[1], x[0]))[:5]
+    ]
+
+    recommendations: list[AuditRecommendation] = []
+    if unanswered_questions:
+        recommendations.append(
+            AuditRecommendation(
+                title="Completa la base de conocimiento",
+                detail=(
+                    f"Se detectaron {len(unanswered_questions)} pregunta(s) pendiente(s) en "
+                    "conversaciones del periodo. Agregarlas evita derivaciones repetitivas."
+                ),
+                target_path="/agente/contenido",
+                action_label="Ir a Conocimiento",
+            )
+        )
+    if negative_sentiment_count > 0:
+        recommendations.append(
+            AuditRecommendation(
+                title="Evalúa respuestas críticas en Control de calidad",
+                detail=(
+                    f"Hubo {negative_sentiment_count} conversación(es) con sentimiento negativo. "
+                    "Crea casos de prueba para validar cómo responde tu agente antes de publicar."
+                ),
+                target_path="/calidad",
+                action_label="Abrir Control de calidad",
+            )
+        )
+    if unreplied > 0:
+        recommendations.append(
+            AuditRecommendation(
+                title="Reduce conversaciones sin respuesta",
+                detail=(
+                    f"{unreplied} conversación(es) con mensaje entrante aún no registran "
+                    "respuesta en el periodo. Revisa tu bandeja o activa seguimientos."
+                ),
+                target_path="/bandeja",
+                action_label="Ver Bandeja",
+            )
+        )
+    if opps_lost_in_period:
+        recommendations.append(
+            AuditRecommendation(
+                title="Revisa objeciones de oportunidades perdidas",
+                detail=(
+                    f"Se cerraron {len(opps_lost_in_period)} oportunidad(es) como perdidas. "
+                    "Ajusta argumentos comerciales o activa seguimiento automático."
+                ),
+                target_path="/seguimientos",
+                action_label="Configurar Seguimientos",
+            )
+        )
+    if not recommendations:
+        recommendations.append(
+            AuditRecommendation(
+                title="Operación estable en el periodo",
+                detail=(
+                    "No se detectaron alertas críticas. Puedes ejecutar un lote en Control "
+                    "de calidad para verificar tus instrucciones actuales."
+                ),
+                target_path="/calidad",
+                action_label="Probar agente",
+            )
+        )
+
+    weekly_audit = WeeklyAuditSummary(
+        top_intents=top_intents,
+        top_loss_reasons=top_loss_reasons,
+        unanswered_questions=unanswered_questions[:5],
+        negative_sentiment_count=negative_sentiment_count,
+        handoff_requested_count=handoff_requested_count,
+        recommendations=recommendations,
+    )
+
     definitions = [
         MetricDefinition(
             key="opportunities",
@@ -1082,5 +1215,6 @@ async def build_commercial_report(
             by_agent=by_agent,
             daily_series=daily_series,
         ),
+        weekly_audit=weekly_audit,
         definitions=definitions,
     )

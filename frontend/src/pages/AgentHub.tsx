@@ -2,7 +2,10 @@
  * Agente: /agente. Tres tarjetas: Personalidad (cómo se comporta), Contenido (lo que sabe:
  * PDF, texto e imágenes) y Catálogo (productos y servicios del cliente).
  */
+import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+
+import { useAuth } from "../auth/session";
 
 import { StatusPill } from "../components/Feedback";
 import { Icon } from "../components/Icon";
@@ -129,12 +132,46 @@ const MODES: { icon: IconName; title: string; text: string; action?: { to: strin
 ];
 
 export function AgentCatalog() {
+  const { session } = useAuth();
+  const [copied, setCopied] = useState(false);
+  const slug = session?.active_tenant?.slug;
+  const publicUrl = slug ? `${window.location.origin}/c/${slug}` : "";
+
+  const copyLink = async () => {
+    if (!publicUrl) return;
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopied(false);
+    }
+  };
+
   return (
     <main className="page">
       <div className="page-head">
         <h1>Catálogo</h1>
         <p>Cada cliente es distinto: elige la forma que le sirva para que el agente conozca sus productos y servicios.</p>
       </div>
+      {slug && (
+        <section className="card" style={{ marginBottom: "1rem", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
+          <div>
+            <strong>Catálogo web público compartible</strong>
+            <p className="muted" style={{ margin: "0.2rem 0 0" }}>
+              Comparte este enlace en tu bio de Instagram o WhatsApp: <code>{publicUrl}</code>
+            </p>
+          </div>
+          <div className="row" style={{ gap: "0.5rem" }}>
+            <button type="button" className="btn btn-secondary btn-small" onClick={() => void copyLink()}>
+              {copied ? "Enlace copiado" : "Copiar enlace"}
+            </button>
+            <a href={`/c/${slug}`} target="_blank" rel="noreferrer" className="btn btn-primary btn-small">
+              Ver catálogo público
+            </a>
+          </div>
+        </section>
+      )}
       <div className="catalog-modes">
         {MODES.map((mode) => (
           <section key={mode.title} className="card catalog-mode" aria-label={mode.title}>

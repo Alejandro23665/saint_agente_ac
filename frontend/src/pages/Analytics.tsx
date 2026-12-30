@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 
 import {
   analyticsApi,
@@ -325,6 +326,70 @@ export function Analytics() {
           </section>
 
           <div className="analytics-disclaimer">{report.opportunities.disclaimer}</div>
+
+          {report.weekly_audit && (
+            <section className="analytics-card" aria-label="Auditor comercial inteligente">
+              <div className="analytics-card-head">
+                <div>
+                  <h2>Auditor comercial inteligente</h2>
+                  <p className="analytics-card-note">
+                    Hallazgos detectados automáticamente a partir de tus conversaciones, intenciones y cierres reales del periodo.
+                  </p>
+                </div>
+                <StatusPill tone="ice">Basado en datos reales</StatusPill>
+              </div>
+
+              <div className="analytics-stat-row">
+                <div className="analytics-stat-pill">
+                  <span>Sentimiento negativo</span>
+                  <strong>{report.weekly_audit.negative_sentiment_count}</strong>
+                </div>
+                <div className="analytics-stat-pill">
+                  <span>Derivadas a humano</span>
+                  <strong>{report.weekly_audit.handoff_requested_count}</strong>
+                </div>
+                <div className="analytics-stat-pill">
+                  <span>Preguntas pendientes</span>
+                  <strong>{report.weekly_audit.unanswered_questions.length}</strong>
+                </div>
+              </div>
+
+              {report.weekly_audit.top_intents.length > 0 && (
+                <p className="analytics-card-note">
+                  <strong>Intenciones más frecuentes:</strong>{" "}
+                  {report.weekly_audit.top_intents.map((i) => `${i.label} (${i.count})`).join(" · ")}
+                </p>
+              )}
+
+              {report.weekly_audit.top_loss_reasons.length > 0 && (
+                <p className="analytics-card-note">
+                  <strong>Motivos de oportunidades perdidas:</strong>{" "}
+                  {report.weekly_audit.top_loss_reasons.map((r) => `${r.label} (${r.count})`).join(" · ")}
+                </p>
+              )}
+
+              {report.weekly_audit.unanswered_questions.length > 0 && (
+                <div className="analytics-disclaimer">
+                  <strong>Preguntas sin respuesta detectadas:</strong>{" "}
+                  {report.weekly_audit.unanswered_questions.join(" | ")}
+                </div>
+              )}
+
+              <div className="analytics-grid-2">
+                {report.weekly_audit.recommendations.map((rec) => (
+                  <article key={rec.title} className="analytics-stat-pill" style={{ gap: "0.45rem" }}>
+                    <strong>{rec.title}</strong>
+                    <span>{rec.detail}</span>
+                    <div style={{ marginTop: "0.2rem" }}>
+                      <Link to={rec.target_path} className="btn btn-secondary btn-small">
+                        {rec.action_label}
+                      </Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
 
           <section className="analytics-card">
             <div className="analytics-card-head">

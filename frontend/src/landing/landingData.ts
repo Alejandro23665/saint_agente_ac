@@ -139,24 +139,24 @@ export const HERO_SCENARIOS: HeroScenario[] = [
 
 export const COMPARISON_ROWS = [
   {
-    manualTitle: "Los mensajes se acumulan",
-    manualDesc: "En horas pico o fuera de horario, los clientes esperan y algunos se van sin comprar.",
-    saintDesc: "Cada mensaje recibe respuesta al momento, también de noche y en fin de semana.",
+    manualTitle: "Los mensajes y audios se acumulan",
+    manualDesc: "En horas pico o fuera de horario, los clientes esperan y se van a la competencia.",
+    saintDesc: "Responde texto, notas de voz, fotos y documentos al instante por WhatsApp e Instagram.",
   },
   {
-    manualTitle: "Las mismas preguntas, todo el día",
-    manualDesc: "Precios, horario, delivery, métodos de pago: se responden a mano una y otra vez.",
-    saintDesc: "El agente responde con la información que tú cargaste, sin inventar nada.",
+    manualTitle: "Bots genéricos que inventan respuestas",
+    manualDesc: "Muchos chatbots improvisan precios o prometen cosas sin forma de probarlos antes.",
+    saintDesc: "Banco de pruebas QA por versiones: pruebas tu agente antes de publicar y solo usa datos verificados.",
   },
   {
-    manualTitle: "Pedidos con demasiados pasos",
-    manualDesc: "Productos, dirección, total y pago quedan repartidos entre muchos mensajes.",
-    saintDesc: "El cliente arma su pedido en el chat y tú recibes un resumen completo y ordenado.",
+    manualTitle: "Herramientas sueltas y pagos confusos",
+    manualDesc: "CRM aparte, agenda aparte, cotizaciones en Excel y comprobantes perdidos en el chat.",
+    saintDesc: "Todo en un solo panel (CRM, embudos, agenda, cotizaciones y soporte) con pagos siempre verificados por ti.",
   },
   {
-    manualTitle: "Horas en tareas manuales",
-    manualDesc: "Copiar pedidos, calcular en bolívares y buscar comprobantes quita tiempo al negocio.",
-    saintDesc: "El total en bolívares se calcula solo y el comprobante llega pegado al pedido.",
+    manualTitle: "Sin visibilidad de por qué se pierden ventas",
+    manualDesc: "No sabes cuántas oportunidades se enfrían ni qué preguntan tus clientes sin respuesta.",
+    saintDesc: "Analíticas comerciales reales y auditor semanal inteligente con acciones directas para mejorar tu agente.",
   },
 ];
 

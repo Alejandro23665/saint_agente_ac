@@ -230,6 +230,21 @@ const SAMPLE_REPORT: CommercialAnalyticsReport = {
       },
     ],
   },
+  weekly_audit: {
+    top_intents: [{ label: "precio", count: 8 }],
+    top_loss_reasons: [{ label: "Precio alto", count: 2 }],
+    unanswered_questions: ["¿Hacen envíos los domingos?"],
+    negative_sentiment_count: 1,
+    handoff_requested_count: 3,
+    recommendations: [
+      {
+        title: "Completa la base de conocimiento",
+        detail: "Se detectó 1 pregunta pendiente en conversaciones del periodo.",
+        target_path: "/agente/contenido",
+        action_label: "Ir a Conocimiento",
+      },
+    ],
+  },
   definitions: [
     {
       key: "opportunities",
@@ -273,6 +288,8 @@ test("muestra analíticas comerciales, advierte valores estimados y cambia entre
   expect(await screen.findByText("Propuesta enviada")).toBeInTheDocument();
   expect(screen.getByText(/no representa ingresos reales ni confirma un pago/i)).toBeInTheDocument();
   expect(screen.getByText(/Atribución de ingresos o cierres por campaña no disponible/i)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Auditor comercial inteligente" })).toBeInTheDocument();
+  expect(screen.getByText(/¿Hacen envíos los domingos\?/)).toBeInTheDocument();
 
   // Cambiar a pestaña Por responsable y Por agente IA
   await user.click(screen.getByRole("button", { name: "Por responsable" }));

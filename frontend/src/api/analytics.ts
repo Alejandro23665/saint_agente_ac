@@ -176,6 +176,27 @@ export interface DailyMetricPoint {
   quotes_created: number;
 }
 
+export interface AuditCountItem {
+  label: string;
+  count: number;
+}
+
+export interface AuditRecommendation {
+  title: string;
+  detail: string;
+  target_path: string;
+  action_label: string;
+}
+
+export interface WeeklyAuditSummary {
+  top_intents: AuditCountItem[];
+  top_loss_reasons: AuditCountItem[];
+  unanswered_questions: string[];
+  negative_sentiment_count: number;
+  handoff_requested_count: number;
+  recommendations: AuditRecommendation[];
+}
+
 export interface CommercialAnalyticsReport {
   timezone: string;
   generated_at: string;
@@ -201,6 +222,7 @@ export interface CommercialAnalyticsReport {
     by_agent: AgentPerformance[];
     daily_series: DailyMetricPoint[];
   };
+  weekly_audit?: WeeklyAuditSummary;
   definitions: MetricDefinition[];
 }
 
