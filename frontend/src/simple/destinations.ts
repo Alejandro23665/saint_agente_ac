@@ -8,6 +8,7 @@ export const destinations = [
   ["campanas", "Campañas", "/campanas", "whatsapp plantillas difusion audiencias"],
   ["cotizaciones", "Cotizaciones", "/cotizaciones", "propuestas presupuestos pdf"],
   ["pedidos", "Pedidos", "/pedidos", "ordenes ventas entregas"],
+  ["analiticas", "Analíticas", "/analiticas", "metricas reportes ventas conversion rendimiento"],
   ["agente", "Mi agente", "/agente", "bot"],
   ["catalogo", "Catálogo", "/agente/catalogo", "productos servicios precios"],
   ["horario", "Horarios", "/cuenta/horario", "abierto cerrado"],

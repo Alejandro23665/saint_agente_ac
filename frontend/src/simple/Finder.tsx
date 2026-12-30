@@ -243,6 +243,7 @@ export function Finder({ initial, close }: { initial: string; close: () => void 
             "soporte",
             "cotizaciones",
             "pedidos",
+            "analiticas",
             "comentarios_ig",
           ],
           "Agente y automatización": [

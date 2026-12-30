@@ -16,6 +16,22 @@ interface GuideEntry {
 
 const GUIDES: GuideEntry[] = [
   {
+    id: "analiticas",
+    title: "Analíticas comerciales",
+    summary:
+      "Consulta el rendimiento real de tu embudo, tiempos de respuesta, seguimientos, citas, cotizaciones y campañas sin mezclar estimaciones con ingresos reales.",
+    steps: [
+      "Elige el rango de fechas (o usa los accesos rápidos de 7, 30 o 90 días) y filtra por embudo, canal, responsable o agente IA.",
+      "Revisa las tarjetas superiores para ver oportunidades creadas, ganadas, perdidas, valor estimado y tiempo de primera respuesta.",
+      "Analiza la tabla de conversión y tiempo medio por etapa del embudo seleccionado y la evolución diaria en la zona horaria del negocio.",
+      "Cambia entre «Por canal», «Por responsable» y «Por agente IA» para comparar rendimiento y revisa al final la tabla de fuentes y alcance.",
+    ],
+    tips: [
+      "Los montos de oportunidades y cotizaciones siempre son valores estimados y no representan cobros confirmados ni facturas fiscales.",
+      "En campañas de WhatsApp se separan estrictamente los estados aceptado, entregado, leído y respondido; Saint no muestra atribución causal de ventas.",
+    ],
+  },
+  {
     id: "embudos",
     title: "Embudos de ventas",
     summary:
@@ -140,12 +156,13 @@ const GUIDES: GuideEntry[] = [
 ];
 
 function guideForPath(pathname: string): GuideEntry {
-  if (pathname.startsWith("/embudos")) return GUIDES[0];
-  if (pathname.startsWith("/reglas")) return GUIDES[1];
-  if (pathname.startsWith("/calidad")) return GUIDES[2];
-  if (pathname.startsWith("/clientes")) return GUIDES[3];
-  if (pathname.startsWith("/bandeja") || pathname.startsWith("/historial")) return GUIDES[4];
-  if (pathname.startsWith("/agente")) return GUIDES[5];
+  if (pathname.startsWith("/analiticas")) return GUIDES[0];
+  if (pathname.startsWith("/embudos")) return GUIDES[1];
+  if (pathname.startsWith("/reglas")) return GUIDES[2];
+  if (pathname.startsWith("/calidad")) return GUIDES[3];
+  if (pathname.startsWith("/clientes")) return GUIDES[4];
+  if (pathname.startsWith("/bandeja") || pathname.startsWith("/historial")) return GUIDES[5];
+  if (pathname.startsWith("/agente")) return GUIDES[6];
   if (
     pathname.startsWith("/ajustes") ||
     pathname.startsWith("/cuenta") ||
@@ -153,9 +170,9 @@ function guideForPath(pathname: string): GuideEntry {
     pathname.startsWith("/consumo") ||
     pathname.startsWith("/numeros")
   ) {
-    return GUIDES[6];
+    return GUIDES[7];
   }
-  return GUIDES[7];
+  return GUIDES[8];
 }
 
 const IDLE_NUDGE_MS = 25_000;

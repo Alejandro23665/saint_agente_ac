@@ -1,0 +1,22 @@
+{
+  "name": "Saint Agente IA",
+  "short_name": "Saint IA",
+  "description": "Plataforma comercial con Agente IA auditable para WhatsApp e Instagram: bandeja, CRM, embudos, agenda, cotizaciones y analíticas.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8FAFF",
+  "theme_color": "#092B68",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

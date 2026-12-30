@@ -132,11 +132,11 @@ export function LandingPage() {
       <section id="inicio" className="lp-hero">
         <div className="lp-container lp-hero-grid">
           <div>
-            <h1>Tu negocio responde. Tus clientes compran. Saint Agente IA lo hace por ti.</h1>
+            <h1>Tu agente comercial con IA auditable para WhatsApp e Instagram.</h1>
             <p className="lp-hero-sub">
-              Saint Agente IA atiende las conversaciones de tu negocio como lo haría una persona:
-              entiende lo que escriben tus clientes, responde con tu información, guía cada compra y
-              te entrega el pedido listo para confirmar.
+              Saint Agente IA entiende mensajes, notas de voz, imágenes y documentos, responde con tu
+              catálogo real, organiza clientes en tu CRM y embudo, agenda citas, genera cotizaciones y
+              te deja probar cada cambio en Control de calidad antes de hablar con tus clientes.
             </p>
             <div className="lp-hero-ctas">
               <Link to="/registro" className="lp-btn lp-btn-primary lp-btn-lg">
@@ -149,15 +149,15 @@ export function LandingPage() {
             <div className="lp-hero-bullets">
               <div className="lp-hero-bullet">
                 <span className="lp-icon-box"><Icon name="clock" size={18} /></span>
-                <span>Responde a cualquier hora</span>
+                <span>WhatsApp, Instagram y notas de voz 24/7</span>
               </div>
               <div className="lp-hero-bullet">
                 <span className="lp-icon-box"><Icon name="package" size={18} /></span>
-                <span>Pedidos ordenados en tu panel</span>
+                <span>CRM, embudos, agenda y cotizaciones incluidos</span>
               </div>
               <div className="lp-hero-bullet">
                 <span className="lp-icon-box"><Icon name="shield" size={18} /></span>
-                <span>Pagos verificados por tu equipo</span>
+                <span>IA con pruebas QA y pagos verificados por ti</span>
               </div>
             </div>
           </div>
@@ -317,14 +317,14 @@ export function LandingPage() {
 
           <div className="lp-bento">
             <article className="lp-bento-card lp-bento-navy lp-bento-hero">
-              <h3>Automatización de pedidos</h3>
+              <h3>Atención multimedia y ventas sin inventar datos</h3>
               <p>
-                El agente toma productos, cantidades, tipo de entrega y dirección; presenta el
-                resumen con el total en dólares y en bolívares y pide confirmación. Un pedido solo
-                pasa a confirmado cuando tu equipo verifica el pago.
+                Tu agente entiende texto, notas de voz transcritas, fotos de comprobantes y documentos
+                (PDF, Word, Excel). Consulta tu catálogo real, prepara cotizaciones o pedidos y nunca
+                confirma un pago sin verificación humana.
               </p>
               <div style={{ marginTop: "auto", paddingTop: "1rem" }}>
-                <small style={{ color: "rgba(255,255,255,0.7)", fontWeight: 600 }}>El recorrido de cada pedido</small>
+                <small style={{ color: "rgba(255,255,255,0.7)", fontWeight: 600 }}>Flujo comercial completo</small>
                 <div className="lp-flow-pills">
                   {ORDER_FLOW_PILLS.map((p) => (
                     <span key={p} className="lp-flow-pill">{p}</span>
@@ -334,46 +334,56 @@ export function LandingPage() {
             </article>
 
             <article className="lp-bento-card">
-              <h3>Conversaciones naturales con IA</h3>
-              <p>Tus clientes escriben como le escribirían a una persona, sin menús ni números. El agente entiende y responde.</p>
+              <h3>CRM, Embudos y Seguimiento</h3>
+              <p>Fichas completas de clientes, tablero Kanban por etapas, tareas y seguimientos automáticos que se cancelan solos cuando el cliente responde.</p>
             </article>
 
             <article className="lp-bento-card">
-              <h3>Información de cada negocio</h3>
-              <p>Horario, políticas, métodos de pago y condiciones de entrega. El agente solo responde con lo que cargaste.</p>
+              <h3>Control de calidad (QA) antes de publicar</h3>
+              <p>Prueba cambios de tu agente en lote con casos reales, compara versiones lado a lado y restaura al instante sin afectar clientes reales.</p>
             </article>
 
             <article className="lp-bento-card">
-              <h3>Catálogo de productos y servicios</h3>
-              <p>Precios en dólares, categorías y disponibilidad. El total en bolívares se calcula con la tasa del día.</p>
+              <h3>Catálogo web público y Cotizaciones PDF</h3>
+              <p>Comparte un enlace público de tu catálogo en Instagram o WhatsApp, emite cotizaciones versionadas y conviértelas en pedidos trazables.</p>
             </article>
 
             <article className="lp-bento-card">
-              <h3>Gestión de conversaciones</h3>
-              <p>Historial de cada chat y aviso inmediato cuando un cliente necesita hablar con una persona.</p>
+              <h3>Agenda, Soporte y Comentarios IG</h3>
+              <p>Reserva citas sin superposición de horarios, gestiona tickets de soporte con borrador IA y responde comentarios públicos o privados de Instagram.</p>
             </article>
 
             <article className="lp-bento-card lp-bento-ice lp-bento-wide">
-              <h3>Panel de control empresarial</h3>
+              <h3>Suite comercial todo-en-uno con analíticas auditables</h3>
               <p>
-                Pedidos, conversaciones, catálogo y equipo en un solo lugar, desde la computadora o
-                el teléfono. Dos roles: dueño y empleado.
+                Todo tu equipo trabaja desde computadora o celular (instalable como app) con métricas
+                reales de conversión, primera respuesta y auditoría comercial semanal.
               </p>
               <div className="lp-flow-pills">
-                {["Pedidos", "Conversaciones", "Catálogo", "Agente IA", "WhatsApp", "Equipo"].map((s) => (
+                {[
+                  "Bandeja IA",
+                  "CRM y Embudos",
+                  "Agenda",
+                  "Cotizaciones",
+                  "Seguimientos",
+                  "Campañas",
+                  "Reglas",
+                  "Calidad QA",
+                  "Analíticas",
+                ].map((s) => (
                   <span key={s} className="lp-flow-pill lp-flow-pill-light">{s}</span>
                 ))}
               </div>
             </article>
 
             <article className="lp-bento-card">
-              <h3>Configuración del agente</h3>
-              <p>Escribe la bienvenida, los mensajes del pedido y las respuestas fuera de horario con tus palabras.</p>
+              <h3>Motor de reglas visuales</h3>
+              <p>Define automatizaciones CUANDO → ENTONCES con simulación previa y aprobación humana opcional para acciones sensibles.</p>
             </article>
 
             <article className="lp-bento-card">
-              <h3>Supervisión y control</h3>
-              <p>Pausa el agente en cualquier chat, revisa cada pedido y decide tú qué se confirma.</p>
+              <h3>Copiloto IA y control humano total</h3>
+              <p>Toma cualquier chat con un clic, genera borradores asistidos por IA y devuelve el control al agente cuando quieras.</p>
             </article>
           </div>
         </div>
