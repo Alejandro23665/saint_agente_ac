@@ -4,7 +4,7 @@
  * Registro público estándar: pide nombre, correo, contraseña y confirmación. Al crear la
  * cuenta, la persona entra y sigue con los pasos para crear su negocio (ver Setup.tsx).
  */
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -14,9 +14,12 @@ import { LIMITS } from "../api/types";
 import { useAuth } from "../auth/session";
 import { Alert } from "../components/Alert";
 import { Icon } from "../components/Icon";
-import { Logo } from "../components/Logo";
+import { AccessLayout } from "../auth/AccessLayout";
+import { measure, useTrial } from "../landing/conversion";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const termsUrl = import.meta.env.VITE_TERMS_URL;
+const privacyUrl = import.meta.env.VITE_PRIVACY_URL;
 
 type Problem = { kind: "error" | "warn"; title: string; text: string; login?: boolean } | null;
 
@@ -94,6 +97,7 @@ function problemFor(error: unknown, fieldErrors: Record<string, string>): Proble
 }
 
 export function Register() {
+  const trial = useTrial();
   const navigate = useNavigate();
   const { createAccount } = useAuth();
   const [fullName, setFullName] = useState("");
@@ -102,11 +106,17 @@ export function Register() {
   const [repeat, setRepeat] = useState("");
   const [terms, setTerms] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [showRepeat, setShowRepeat] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<Problem>(null);
   const [busy, setBusy] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    if (problem) form.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus();
+  }, [problem]);
 
   function clearFieldError(field: string) {
+    setProblem(null);
     setErrors((current) => {
       if (!current[field]) return current;
       const next = { ...current };
@@ -147,6 +157,7 @@ export function Register() {
     };
     try {
       await createAccount(body);
+      measure("signup_success");
       navigate("/configurar", { replace: true });
     } catch (error) {
       const serverFields = mapServerErrors(error);
@@ -157,170 +168,153 @@ export function Register() {
   }
 
   return (
-    <div className="login">
-      <main className="login-main">
-        <Logo width={150} />
-        <div className="login-body">
-          <div>
-            <h1>Crea tu cuenta</h1>
-            <p className="login-lead">
-              Empieza tu prueba gratuita de Saint y configura el agente de tu negocio en pocos minutos.
-            </p>
-          </div>
+    <AccessLayout register>
+      <div>
+        <h1>Crea tu cuenta</h1>
+        <div className="access-info">
+          <strong>{trial ? `Prueba gratis · ${trial}` : "Prueba gratuita de Saint"}</strong>
+          <p>Empieza al crear tu negocio. Cuando termina, las respuestas automáticas se pausan hasta que actives un plan.</p>
+        </div>
+      </div>
 
-          {problem && (
-            <Alert kind={problem.kind} title={problem.title}>
-              {problem.text} {problem.login && <Link to="/iniciar-sesion">Iniciar sesión</Link>}
-            </Alert>
-          )}
+      {problem && (
+        <Alert kind={problem.kind} title={problem.title}>
+          {problem.text} {problem.login && <Link to="/iniciar-sesion">Iniciar sesión</Link>}
+        </Alert>
+      )}
 
-          <form className="login-form" onSubmit={submit} noValidate>
-            <div className="field">
-              <label htmlFor="reg-nombre">Tu nombre</label>
-              <input
-                id="reg-nombre"
-                className="input"
-                autoComplete="name"
-                placeholder="María Pérez"
-                value={fullName}
-                maxLength={LIMITS.personName}
-                onChange={(e) => {
-                  setFullName(e.target.value);
-                  clearFieldError("fullName");
-                }}
-                aria-invalid={errors.fullName ? "true" : undefined}
-              />
-              {errors.fullName && <span className="field-error">{errors.fullName}</span>}
-            </div>
+      <form className="login-form" ref={form} onSubmit={submit} noValidate>
+        <div className="field">
+          <label htmlFor="reg-nombre">Tu nombre</label>
+          <input
+            id="reg-nombre"
+            className="input"
+            autoComplete="name"
+            placeholder="María Pérez"
+            value={fullName}
+            maxLength={LIMITS.personName}
+            onChange={(e) => {
+              setFullName(e.target.value);
+              clearFieldError("fullName");
+            }}
+            required
+            aria-describedby={errors.fullName ? "reg-fullName-info" : undefined}
+            aria-invalid={errors.fullName ? "true" : undefined}
+          />
+          {errors.fullName && <span id="reg-fullName-info" className="field-error">{errors.fullName}</span>}
+        </div>
 
-            <div className="field">
-              <label htmlFor="reg-correo">Correo electrónico</label>
-              <input
-                id="reg-correo"
-                className="input"
-                type="email"
-                autoComplete="email"
-                placeholder="tu@negocio.com"
-                value={email}
-                maxLength={254}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  clearFieldError("email");
-                }}
-                aria-invalid={errors.email ? "true" : undefined}
-              />
-              {errors.email && <span className="field-error">{errors.email}</span>}
-            </div>
+        <div className="field">
+          <label htmlFor="reg-correo">Correo electrónico</label>
+          <input
+            id="reg-correo"
+            className="input"
+            type="email"
+            autoComplete="email"
+            placeholder="tu@negocio.com"
+            value={email}
+            maxLength={254}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              clearFieldError("email");
+            }}
+            required
+            aria-describedby={errors.email ? "reg-email-info" : undefined}
+            aria-invalid={errors.email ? "true" : undefined}
+          />
+          {errors.email && <span id="reg-email-info" className="field-error">{errors.email}</span>}
+        </div>
 
-            <div className="field">
-              <label htmlFor="reg-clave">Contraseña</label>
-              <div className="password">
-                <input
-                  id="reg-clave"
-                  className="input"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    clearFieldError("password");
-                  }}
-                  aria-invalid={errors.password ? "true" : undefined}
-                />
-                <button
-                  type="button"
-                  className="btn-icon"
-                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-                  onClick={() => setShowPassword((v) => !v)}
-                >
-                  <Icon name={showPassword ? "eyeOff" : "eye"} />
-                </button>
-              </div>
-              <span className={errors.password ? "field-error" : "field-hint"}>
-                {errors.password ?? `Mínimo ${LIMITS.password} caracteres.`}
-              </span>
-            </div>
-
-            <div className="field">
-              <label htmlFor="reg-clave2">Confirma la contraseña</label>
-              <div className="password">
-                <input
-                  id="reg-clave2"
-                  className="input"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="new-password"
-                  value={repeat}
-                  onChange={(e) => {
-                    setRepeat(e.target.value);
-                    clearFieldError("repeat");
-                  }}
-                  aria-invalid={errors.repeat ? "true" : undefined}
-                />
-                <button
-                  type="button"
-                  className="btn-icon"
-                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-                  onClick={() => setShowPassword((v) => !v)}
-                >
-                  <Icon name={showPassword ? "eyeOff" : "eye"} />
-                </button>
-              </div>
-              {errors.repeat && <span className="field-error">{errors.repeat}</span>}
-            </div>
-
-            <label className="check-terms" htmlFor="reg-terminos">
-              <input
-                id="reg-terminos"
-                type="checkbox"
-                checked={terms}
-                onChange={(e) => {
-                  setTerms(e.target.checked);
-                  clearFieldError("terms");
-                }}
-              />
-              <span>
-                Acepto los{" "}
-                <a href="https://landing-page-know.vercel.app/" target="_blank" rel="noreferrer">
-                  términos del servicio
-                </a>{" "}
-                y la{" "}
-                <a href="https://landing-page-know.vercel.app/" target="_blank" rel="noreferrer">
-                  política de privacidad
-                </a>
-              </span>
-            </label>
-            {errors.terms && <span className="field-error">{errors.terms}</span>}
-
-            <button type="submit" className="btn btn-primary btn-big" disabled={busy} aria-busy={busy}>
-              {busy && <Icon name="spinner" size={18} className="spin" />}
-              {busy ? "Creando…" : "Crear cuenta"}
+        <div className="field">
+          <label htmlFor="reg-clave">Contraseña</label>
+          <div className="password">
+            <input
+              id="reg-clave"
+              className="input"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                clearFieldError("password");
+              }}
+              required
+              aria-describedby="reg-password-info"
+              aria-invalid={errors.password ? "true" : undefined}
+            />
+            <button
+              type="button"
+              className="btn-icon"
+              aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+              onClick={() => setShowPassword((v) => !v)}
+            >
+              <Icon name={showPassword ? "eyeOff" : "eye"} />
             </button>
-          </form>
-
-          <p className="login-help">
-            ¿Ya tienes cuenta? <Link to="/iniciar-sesion">Inicia sesión</Link>
-          </p>
-        </div>
-        <p className="login-foot">© 2026 Saint Agente IA</p>
-      </main>
-
-      <aside className="login-aside" aria-hidden="true">
-        <div className="hero">
-          <span className="hero-ring" style={{ right: -140, top: -140, width: 420, height: 420 }} />
-          <span className="hero-ring" style={{ right: -60, top: -60, width: 260, height: 260 }} />
-          <div className="hero-text">
-            <span className="pill">
-              <span className="dot" />
-              Agente IA activo
-            </span>
-            <h2>Tu negocio responde. Tus clientes compran.</h2>
-            <p>
-              Configura tu negocio, tu catálogo y tu agente de inteligencia artificial para
-              atender a tus clientes por WhatsApp.
-            </p>
           </div>
+          <span id="reg-password-info" className={errors.password ? "field-error" : "field-hint"}>
+            {errors.password ?? `Mínimo ${LIMITS.password} caracteres.`}
+          </span>
         </div>
-      </aside>
-    </div>
+
+        <div className="field">
+          <label htmlFor="reg-clave2">Confirma la contraseña</label>
+          <div className="password">
+            <input
+              id="reg-clave2"
+              className="input"
+              type={showRepeat ? "text" : "password"}
+              autoComplete="new-password"
+              value={repeat}
+              onChange={(e) => {
+                setRepeat(e.target.value);
+                clearFieldError("repeat");
+              }}
+              required
+              aria-describedby={errors.repeat ? "reg-repeat-info" : undefined}
+              aria-invalid={errors.repeat ? "true" : undefined}
+            />
+            <button
+              type="button"
+              className="btn-icon"
+              aria-label={showRepeat ? "Ocultar confirmación" : "Mostrar confirmación"}
+              onClick={() => setShowRepeat((v) => !v)}
+            >
+              <Icon name={showRepeat ? "eyeOff" : "eye"} />
+            </button>
+          </div>
+          {errors.repeat && <span id="reg-repeat-info" className="field-error">{errors.repeat}</span>}
+        </div>
+
+        <label className="check-terms" htmlFor="reg-terminos">
+          <input
+            id="reg-terminos"
+            type="checkbox"
+            required
+            aria-invalid={errors.terms ? "true" : undefined}
+            aria-describedby={errors.terms ? "reg-terms-info" : undefined}
+            checked={terms}
+            onChange={(e) => {
+              setTerms(e.target.checked);
+              clearFieldError("terms");
+            }}
+          />
+          <span>
+            Acepto los {termsUrl ? <a href={termsUrl} target="_blank" rel="noreferrer">términos del servicio</a> : "términos del servicio"}
+            {" "}y la {privacyUrl ? <a href={privacyUrl} target="_blank" rel="noreferrer">política de privacidad</a> : "política de privacidad"}.
+          </span>
+        </label>
+        {errors.terms && <span id="reg-terms-info" className="field-error">{errors.terms}</span>}
+
+
+        <button type="submit" className="btn btn-primary btn-big" disabled={busy} aria-busy={busy}>
+          {busy && <Icon name="spinner" size={18} className="spin" />}
+          {busy ? "Creando…" : "Crear cuenta"}
+        </button>
+      </form>
+
+      <p className="login-help">
+        ¿Ya tienes cuenta? <Link to="/iniciar-sesion">Inicia sesión</Link>
+      </p>
+    </AccessLayout>
   );
 }

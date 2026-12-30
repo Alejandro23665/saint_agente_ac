@@ -55,6 +55,18 @@ test("Escape cierra la ventana", async () => {
   expect(onClose).toHaveBeenCalledOnce();
 });
 
+test("el campo describe solo la ayuda o el error que está visible", () => {
+  const field = (error?: string) => <TextArea label="Mensaje" hint="Escribe un saludo" error={error} />;
+  const { rerender } = render(field());
+  const input = screen.getByRole("textbox", { name: "Mensaje" });
+  expect(input).toHaveAccessibleDescription("Escribe un saludo");
+  rerender(field("Falta el saludo"));
+  expect(input).toHaveAccessibleDescription("Falta el saludo");
+  expect(input.getAttribute("aria-describedby")).toBe(screen.getByText("Falta el saludo").id);
+  rerender(field());
+  expect(input).toHaveAccessibleDescription("Escribe un saludo");
+});
+
 test("el contador de caracteres avisa al pasarse", async () => {
   function Box() {
     const [text, setText] = useState("hola");

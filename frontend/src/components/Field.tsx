@@ -12,8 +12,8 @@ interface Common {
 }
 
 function describedBy(id: string, hint: unknown, error: unknown): string | undefined {
-  const ids = [hint ? `${id}-ayuda` : "", error ? `${id}-error` : ""].filter(Boolean);
-  return ids.length ? ids.join(" ") : undefined;
+  if (error) return `${id}-error`;
+  return hint ? `${id}-ayuda` : undefined;
 }
 
 function Foot({ id, hint, error, length, max }: { id: string; hint?: ReactNode; error?: string | null; length?: number; max?: number }) {

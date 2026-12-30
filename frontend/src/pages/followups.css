@@ -17,7 +17,7 @@
 
 .fu-header h1 {
   margin: 0 0 4px;
-  font-size: 1.5rem;
+  font-size: var(--type-page);
 }
 
 .fu-header p {
@@ -77,9 +77,9 @@
 }
 
 .fu-tab.active {
-  background: var(--accent, #2563eb);
-  border-color: var(--accent, #2563eb);
-  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 
 .fu-filters {
@@ -107,7 +107,7 @@
 .fu-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
@@ -178,7 +178,7 @@
 .fu-body {
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding: 10px 12px;
   font-size: 0.92rem;
   white-space: pre-wrap;
@@ -193,7 +193,7 @@
 }
 
 .fu-meta a {
-  color: var(--accent, #2563eb);
+  color: var(--accent);
   text-decoration: none;
   font-weight: 500;
 }
@@ -247,7 +247,7 @@
 .fu-notice {
   background: rgba(59, 130, 246, 0.08);
   border: 1px solid rgba(59, 130, 246, 0.25);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   padding: 10px 12px;
   font-size: 0.84rem;
   color: var(--text);
@@ -258,6 +258,6 @@
   padding: 36px 20px;
   background: var(--surface);
   border: 1px dashed var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   color: var(--muted);
 }

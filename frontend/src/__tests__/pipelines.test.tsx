@@ -125,3 +125,52 @@ test("muestra el tablero de embudos, mueve una oportunidad de etapa y la marca g
 
   expect(opps[0].status).toBe("won");
 });
+
+test("muestra plantillas de inicio cuando no hay embudos y permite crear en un clic", async () => {
+  let createdName = "";
+  const tenant = { id: "ten1", name: "Panadería Prueba", slug: "panaderia", role: "owner" };
+  const session = {
+    access_token: "pase",
+    expires_at: new Date(Date.now() + 900_000).toISOString(),
+    user: ME,
+    tenants: [tenant],
+    active_tenant: tenant,
+  };
+
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const u = new URL(String(input), "http://x");
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+
+    if (u.pathname === "/auth/refresh") return json(200, session);
+    if (u.pathname === "/events") return new Response(null, { status: 503 });
+    if (u.pathname === "/tenant/members") return json(200, []);
+    if (u.pathname === "/pipelines" && method === "GET") return json(200, []);
+    if (u.pathname === "/pipelines" && method === "POST") {
+      createdName = body.name;
+      return json(201, {
+        id: "p-new",
+        name: body.name,
+        description: body.description,
+        position: 0,
+        is_archived: false,
+        created_at: "2026-12-28T02:00:00Z",
+        updated_at: "2026-12-28T02:00:00Z",
+        stages: [
+          { id: "s1", pipeline_id: "p-new", name: "Nuevo prospecto", position: 0, color: "slate", default_probability: 10 },
+        ],
+      });
+    }
+    return json(200, []);
+  });
+
+  renderApp("/embudos");
+  const user = userEvent.setup();
+
+  expect(await screen.findByText("Organiza tus ventas paso a paso")).toBeInTheDocument();
+  expect(screen.getByText("Ventas por WhatsApp")).toBeInTheDocument();
+
+  const buttons = screen.getAllByRole("button", { name: "Usar plantilla" });
+  await user.click(buttons[0]);
+  expect(createdName).toBe("Ventas por WhatsApp");
+});

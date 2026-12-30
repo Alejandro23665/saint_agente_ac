@@ -1,0 +1,12 @@
+.saint-sky {
+  background:
+    radial-gradient(ellipse 55% 74% at 50% 40%, #fff 20%, transparent 100%),
+    radial-gradient(ellipse 60% 78% at 0% 96%, #09c7f235, transparent),
+    radial-gradient(ellipse 52% 72% at 100% 85%, #7657f534, transparent),
+    linear-gradient(#f7faff, #eef5ff);
+}
+.lp-waves {
+  position: absolute; inset: auto 0 0; width: 100%; height: 90%;
+  z-index: -1; pointer-events: none;
+  mask-image: radial-gradient(ellipse 37% 49% at 50% 45%, transparent 40%, black 100%);
+}

@@ -34,6 +34,7 @@ function fakeApi(w: World) {
     w.calls.push({ method, url, body });
 
     if (url === "/auth/refresh") return json(401, { detail: "sin sesión" });
+    if (url === "/registration/trial") return json(200, { days: 5, replies: 120 });
     if (url === "/auth/registration/account") {
       if (w.accountStatus !== 200) return json(w.accountStatus, { detail: "Ese correo ya existe." });
       return json(200, {
@@ -109,6 +110,17 @@ test("la cuenta se crea sin token y sigue con los pasos del negocio", async () =
   expect(screen.getByLabelText("Escribe tu respuesta")).toBeInTheDocument();
 });
 
+test("explica la prueba y permite revisar cada contraseña por separado", async () => {
+  fakeApi({ accountStatus: 200, calls: [] });
+  const user = userEvent.setup();
+  renderApp("/registro");
+  expect(await screen.findByText("Prueba gratis · 5 días o 120 respuestas de IA")).toBeVisible();
+  expect(screen.queryByRole("img", { name: "Saint artificial intelligence" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Mostrar confirmación" }));
+  expect(screen.getByLabelText("Contraseña")).toHaveAttribute("type", "password");
+  expect(screen.getByLabelText("Confirma la contraseña")).toHaveAttribute("type", "text");
+});
+
 test("valida el correo y la contraseña antes de crear la cuenta", async () => {
   const w: World = { accountStatus: 200, calls: [] };
   fakeApi(w);
@@ -119,6 +131,8 @@ test("valida el correo y la contraseña antes de crear la cuenta", async () => {
   await user.type(screen.getByLabelText("Correo electrónico"), "no-es-correo");
   await user.click(screen.getByRole("button", { name: "Crear cuenta" }));
   expect(await screen.findByText("Escribe un correo completo.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Tu nombre")).toHaveFocus();
+  expect(screen.getByLabelText("Correo electrónico")).toHaveAccessibleDescription("Escribe un correo completo.");
   expect(w.calls.some((c) => c.url === "/auth/registration/account")).toBe(false);
 });
 

@@ -1,50 +1,3 @@
-:root[data-theme="graphite"] {
-  --navy: #182335;
-  --intense: #34455e;
-  --intense-hover: #233249;
-  --electric: #465b78;
-  --ice: #eef1f6;
-  --ice-strong: #d5dee9;
-}
-:root[data-theme="petrol"] {
-  --navy: #073c41;
-  --intense: #006862;
-  --intense-hover: #004944;
-  --electric: #008176;
-  --ice: #e5f6f4;
-  --ice-strong: #bfe6e1;
-}
-:root[data-theme="night"] {
-  color-scheme: dark;
-  --ink: #f3f6fe;
-  --navy: #eff5ff;
-  --intense: #91bfff;
-  --electric: #88bdff;
-  --intense-hover: #b6d4ff;
-  --surface: #172333;
-  --mist: #101b29;
-  --surface-subtle: #203045;
-  --surface-hover: #263b56;
-  --ice: #203958;
-  --ice-strong: #345173;
-  --chat: #142031;
-  --ink-secondary: #d1dced;
-  --muted: #b2c2d8;
-  --muted-light: #afbed3;
-  --line: #35455a;
-  --line-subtle: #2a3b52;
-  --line-strong: #53677e;
-  --warn: #ffd592;
-  --warn-bg: #43321c;
-  --success: #8ee8bb;
-  --success-bg: #123c33;
-  --danger: #ffacac;
-  --danger-bg: #46232c;
-}
-[data-theme="night"] .btn-primary {
-  background: var(--intense);
-  color: #10213d;
-}
 [data-theme="night"]
   :is(
     .simple-popover,
@@ -54,9 +7,6 @@
     .simple-check-row,
     .simple-checklist-card,
     .account-card,
-    .card,
-    .modal,
-    .input,
     .simple-mode-pill
   ) {
   background: var(--surface);
@@ -428,7 +378,7 @@
 .simple-shell .account-card {
   box-shadow: none;
   border-color: var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius-lg);
 }
 .finder {
   display: grid;

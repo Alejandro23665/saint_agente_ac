@@ -68,6 +68,18 @@ test("correo o contraseña incorrectos", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos iniciar sesión");
 });
 
+test("señala la contraseña vacía sin enviar el formulario", async () => {
+  const fetch = fakeApi(() => json(500, {}));
+  renderApp();
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText("Correo"), "andre@saint.ai");
+  await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+  expect(screen.getByLabelText("Contraseña")).toHaveFocus();
+  expect(screen.queryByRole("img", { name: "Saint artificial intelligence" })).toBeNull();
+  expect(screen.getByLabelText("Contraseña")).toHaveAccessibleDescription("Escribe tu contraseña.");
+  expect(fetch.mock.calls.some(([url]) => url === "/auth/login")).toBe(false);
+});
+
 test("un correo incompleto se avisa sin llamar a la API", async () => {
   const fetch = fakeApi(() => json(500, {}));
   renderApp();

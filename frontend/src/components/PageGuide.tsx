@@ -35,16 +35,16 @@ const GUIDES: GuideEntry[] = [
     id: "embudos",
     title: "Embudos de ventas",
     summary:
-      "Organiza tus prospectos y oportunidades por etapas desde el primer contacto hasta el cierre comercial.",
+      "Tu pizarra de ventas en curso: separa a los clientes interesados en comprar y sigue cada venta desde la primera consulta hasta el cierre.",
     steps: [
-      "Crea un embudo con «Nuevo embudo» (se crean 4 etapas iniciales que puedes personalizar en «Etapas»).",
-      "Agrega oportunidades con «Nueva oportunidad» aquí mismo, desde la ficha de un cliente o desde una conversación.",
-      "Cambia la etapa de cada tarjeta usando el selector «Mover etapa»; cada cambio queda en el historial.",
-      "Usa «Ganada» o «Perdida» para cerrar una oportunidad (al marcar perdida se solicita motivo de cierre).",
+      "Si aún no tienes uno, elige una plantilla rápida (por ejemplo «Ventas por WhatsApp») o pulsa «Nuevo embudo».",
+      "Registra cada posible venta con «Nueva oportunidad» aquí, desde un chat en Conversaciones o desde la ficha de un cliente.",
+      "Arrastra la tarjeta a otra columna, pulsa «Avanzar» o usa el selector «Mover etapa» conforme avanza el cliente.",
+      "Cuando termine el seguimiento, márcala como «Ganada» o «Perdida» para limpiar tu tablero.",
     ],
     tips: [
+      "Cada columna muestra cuántas ventas tienes en ese paso y el monto total estimado en juego.",
       "Marcar una oportunidad como ganada registra el cierre comercial, pero no confirma un pago.",
-      "Haz clic en el título de una oportunidad para consultar su historial completo de cambios.",
     ],
   },
   {

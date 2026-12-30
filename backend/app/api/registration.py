@@ -24,6 +24,7 @@ from app.api.auth import (
     get_redis,
 )
 from app.core.auth_tokens import AccessClaims
+from app.core.config import get_settings
 from app.services import auth, members, registration
 from app.services.members import Member
 
@@ -34,6 +35,13 @@ TOO_MANY = "Hubo muchos intentos seguidos. Vuelve a probar en unos minutos."
 
 
 # --- Registro (la persona todavía no tiene sesión) ---
+
+
+@router.get("/registration/trial")
+async def trial_terms() -> dict[str, int]:
+    """Límites públicos de la prueba que se asigna al crear el negocio."""
+    settings = get_settings()
+    return {"days": settings.default_demo_days, "replies": settings.default_demo_ai_limit}
 
 
 class AccountIn(BaseModel):
