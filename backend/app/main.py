@@ -17,6 +17,7 @@ from app.api import (
     admin,
     agenda,
     agent,
+    analytics,
     auth,
     campaigns,
     catalog,
@@ -103,6 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(numbers.router)
     app.include_router(instagram.router)
     app.include_router(instagram_comments.router)
+    app.include_router(analytics.router)
     app.include_router(conversations.router)
     app.include_router(crm.router)
     app.include_router(rules.router)

@@ -37,6 +37,7 @@ const Followups = lazy(() => import("./pages/Followups").then((module) => ({ def
 const Campaigns = lazy(() => import("./pages/Campaigns").then((module) => ({ default: module.Campaigns })));
 const QuotesOrders = lazy(() => import("./pages/QuotesOrders").then((module) => ({ default: module.QuotesOrders })));
 const InstagramComments = lazy(() => import("./pages/InstagramComments").then((module) => ({ default: module.InstagramComments })));
+const Analytics = lazy(() => import("./pages/Analytics").then((module) => ({ default: module.Analytics })));
 
 function Splash() {
   return (
@@ -127,6 +128,7 @@ export function App() {
         <Route path="cotizaciones" element={<Suspense fallback={<Splash />}><QuotesOrders initialTab="quotes" /></Suspense>} />
         <Route path="pedidos" element={<Suspense fallback={<Splash />}><QuotesOrders initialTab="orders" /></Suspense>} />
         <Route path="instagram/comentarios" element={<Suspense fallback={<Splash />}><InstagramComments /></Suspense>} />
+        <Route path="analiticas" element={<Suspense fallback={<Splash />}><Analytics /></Suspense>} />
         <Route path="historial/:id?" element={<History />} />
         <Route path="agente" element={<AgentFrame />}>
           <Route index element={<AgentHub />} />
