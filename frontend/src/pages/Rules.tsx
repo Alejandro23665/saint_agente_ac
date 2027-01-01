@@ -234,6 +234,7 @@ export function Rules() {
 }
 
 function RuleSimulatorPanel({ rule, onClose }: { rule: AutomationRule; onClose: () => void }) {
+  const customIntents = useResource(rulesApi.intentOptions);
   const [messageText, setMessageText] = useState("¿Cuál es el precio?");
   const [intent, setIntent] = useState("price");
   const [sentiment, setSentiment] = useState<"positive" | "neutral" | "negative">("neutral");
@@ -278,7 +279,7 @@ function RuleSimulatorPanel({ rule, onClose }: { rule: AutomationRule; onClose: 
         <div className="rules-grid">
           <TextField label="Mensaje de prueba" value={messageText} onChange={(e) => setMessageText(e.target.value)} />
           <SelectField label="Intención" value={intent} onChange={(e) => setIntent(e.target.value)}>
-            {Object.entries(INTENT_OPTIONS).map(([key, label]) => (
+            {Object.entries({ ...INTENT_OPTIONS, ...customIntents.data }).map(([key, label]) => (
               <option key={key} value={key}>{label}</option>
             ))}
           </SelectField>

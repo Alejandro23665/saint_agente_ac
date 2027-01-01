@@ -247,6 +247,58 @@ async def test_intenciones_y_analisis_respetan_membresia_y_empresa(client, owner
     other_categories = (await client.get("/agent/intents", headers=outsider_headers)).json()
     assert "Cotización" not in [row["label"] for row in other_categories["categories"]]
 
+    profile = await client.post("/agents", headers=owner_headers, json={"name": "Soporte"})
+    assert profile.status_code == 201
+    profile_path = "/agent/intents"
+    profile_params = {"agent_id": profile.json()["id"]}
+    removed = await client.put(
+        profile_path, headers=owner_headers, params=profile_params,
+        json={"enabled": {}, "removed": ["price"]},
+    )
+    assert removed.status_code == 200
+    assert removed.json()["removed"] == ["price"]
+    # A save from a client with older settings must not reactivate a removed category.
+    stale = await client.put(
+        profile_path, headers=owner_headers, params=profile_params,
+        json={"enabled": {"price": "Precio"}},
+    )
+    assert stale.status_code == 200
+    reloaded = await client.get(profile_path, headers=owner_headers, params=profile_params)
+    assert reloaded.json()["removed"] == ["price"]
+    assert not next(row for row in reloaded.json()["categories"] if row["id"] == "price")["enabled"]
+    assert not (await client.get(profile_path, headers=owner_headers)).json()["removed"]
+    protected = await client.put(
+        profile_path, headers=owner_headers, params=profile_params,
+        json={"enabled": {}, "removed": ["unknown"]},
+    )
+    assert protected.status_code == 422
+    restored = await client.put(
+        profile_path, headers=owner_headers, params=profile_params,
+        json={"enabled": {}, "restored": ["price"]},
+    )
+    assert restored.status_code == 200
+    assert restored.json()["removed"] == []
+    assert not next(row for row in restored.json()["categories"] if row["id"] == "price")["enabled"]
+
+    custom_id = "custom_0123456789abcdef0123456789abcdef"
+    custom = {
+        "label": "Demostración", "description": "El cliente pide ver el producto en acción.",
+        "example": "¿Pueden mostrarme cómo funciona?", "enabled": True,
+    }
+    created = await client.put(
+        profile_path, headers=owner_headers, params=profile_params,
+        json={"enabled": {"price": "Precio"}, "custom": {custom_id: custom}},
+    )
+    assert created.status_code == 200
+    reloaded = await client.get(profile_path, headers=owner_headers, params=profile_params)
+    assert {"id": custom_id, **custom} in reloaded.json()["categories"]
+    default = await client.get(profile_path, headers=owner_headers)
+    assert custom_id not in [row["id"] for row in default.json()["categories"]]
+    options = await client.get("/rules/intent-options", headers=owner_headers)
+    assert options.json()[custom_id] == "Demostración (Soporte)"
+    outsider_options = await client.get("/rules/intent-options", headers=outsider_headers)
+    assert custom_id not in outsider_options.json()
+
     thread = await chat(owner_engine, tenant)
     async with AsyncSession(owner_engine) as session, session.begin():
         row = await session.get(Conversation, thread.id)

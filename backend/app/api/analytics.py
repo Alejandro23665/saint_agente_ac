@@ -33,6 +33,7 @@ Session = Annotated[AsyncSession, Depends(analytics_session, scope="function")]
 @router.get("/commercial", response_model=analytics.CommercialAnalyticsReport)
 async def get_commercial_analytics(
     db: Session,
+    member: CurrentMember,
     date_from: date | None = None,
     date_to: date | None = None,
     pipeline_id: uuid.UUID | None = None,
@@ -42,6 +43,7 @@ async def get_commercial_analytics(
 ) -> analytics.CommercialAnalyticsReport:
     return await analytics.build_commercial_report(
         db,
+        tenant_id=member.tenant_id,
         date_from=date_from,
         date_to=date_to,
         pipeline_id=pipeline_id,

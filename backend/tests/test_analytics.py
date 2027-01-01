@@ -18,6 +18,7 @@ async def test_commercial_analytics_metrics_rls_and_validation(client, owner_eng
     tenant, owner = await setup(owner_engine)
     _, outsider = await setup(owner_engine)
     agent = await create_user(owner_engine, (tenant, AGENT))
+    await create_user(owner_engine, (tenant, AGENT), active=False)
 
     owner_headers = await headers_for(client, owner)
     outsider_headers = await headers_for(client, outsider)
@@ -40,7 +41,7 @@ async def test_commercial_analytics_metrics_rls_and_validation(client, owner_eng
     pipe = pipe_resp.json()
     s1, s2 = pipe["stages"][0]["id"], pipe["stages"][1]["id"]
 
-    conversation = await chat(owner_engine, tenant)
+    conversation = await chat(owner_engine, tenant, texts=())
     opp_resp = await client.post(
         "/pipelines/opportunities",
         json={
@@ -108,6 +109,10 @@ async def test_commercial_analytics_metrics_rls_and_validation(client, owner_eng
     rep_resp = await client.get("/analytics/commercial", headers=owner_headers)
     assert rep_resp.status_code == 200, rep_resp.text
     data = rep_resp.json()
+    assert {entry["id"] for entry in data["filters_meta"]["owners"]} == {
+        str(owner.id),
+        str(agent.id),
+    }
 
     assert data["opportunities"]["created_in_period"] == 1
     assert data["opportunities"]["won_in_period"] == 1
@@ -138,6 +143,7 @@ async def test_commercial_analytics_metrics_rls_and_validation(client, owner_eng
     other_resp = await client.get("/analytics/commercial", headers=outsider_headers)
     assert other_resp.status_code == 200
     other_data = other_resp.json()
+    assert {entry["id"] for entry in other_data["filters_meta"]["owners"]} == {str(outsider.id)}
     assert other_data["opportunities"]["created_in_period"] == 0
     assert other_data["response_time"]["conversations_with_inbound"] == 0
     assert other_data["funnel"]["stages"] == []

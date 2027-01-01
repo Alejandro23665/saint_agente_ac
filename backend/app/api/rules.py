@@ -12,8 +12,9 @@ from app.api.auth import Factory, current_member
 from app.core import events
 from app.core.queue import enqueue_outbound
 from app.db.session import tenant_session
-from app.models import RuleExecution
+from app.models import Agent, RuleExecution
 from app.services import members, rules
+from app.services.conversation_intelligence import custom_intents_for
 from app.services.members import Member
 
 router = APIRouter(prefix="/rules", tags=["reglas"])
@@ -41,6 +42,21 @@ Session = Annotated[AsyncSession, Depends(rules_session, scope="function")]
 @router.get("/catalog")
 async def get_catalog(_member: CurrentMember) -> dict:
     return rules.catalog()
+
+
+@router.get("/intent-options", response_model=dict[str, str])
+async def list_custom_intents(member: CurrentMember, db: Session) -> dict[str, str]:
+    profiles = await db.scalars(
+        select(Agent)
+        .where(Agent.tenant_id == member.tenant_id, Agent.intent_categories.is_not(None))
+        .order_by(Agent.name, Agent.id)
+    )
+    return {
+        key: f"{intent['label']} ({profile.name})"
+        for profile in profiles
+        for key, intent in custom_intents_for(profile).items()
+        if not intent["removed"]
+    }
 
 
 @router.get("", response_model=list[rules.RuleView])

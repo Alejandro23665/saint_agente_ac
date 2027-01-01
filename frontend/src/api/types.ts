@@ -296,11 +296,16 @@ export interface IntentCategory {
   id: string;
   label: string;
   enabled: boolean;
+  description?: string;
+  example?: string;
 }
+
+export type CustomIntentInput = Required<Omit<IntentCategory, "id">>;
 
 export interface IntentSettings {
   categories: IntentCategory[];
   can_edit: boolean;
+  removed?: string[];
 }
 
 export interface Conversation {

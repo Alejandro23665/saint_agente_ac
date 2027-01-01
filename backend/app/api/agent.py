@@ -26,10 +26,10 @@ from app.core.rate_limit import enforce_rate_limit, redis_from
 from app.db.session import tenant_session
 from app.integrations.embeddings import OpenRouterEmbedder
 from app.integrations.llm import LLMError, build_llm
-from app.models import CatalogItem, Tenant
+from app.models import Agent, CatalogItem, Tenant
 from app.services import agent_settings, agents, audit, catalog, knowledge, members, usage
 from app.services.agent_settings import MAX_HANDOFF, MAX_INSTRUCTIONS, MAX_RULES
-from app.services.conversation_intelligence import INTENTS, categories_for
+from app.services.conversation_intelligence import INTENTS, categories_for, custom_intents_for
 from app.services.members import Member, can_edit_tenant
 from app.services.subscription import can_bot_answer
 
@@ -127,32 +127,66 @@ class IntentCategory(BaseModel):
     id: str
     label: str
     enabled: bool
+    description: str | None = None
+    example: str | None = None
 
 
 class IntentSettingsOut(BaseModel):
     categories: list[IntentCategory]
     can_edit: bool
+    removed: list[str]
 
 
 IntentLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=70)]
+CustomIntentId = Annotated[str, StringConstraints(pattern=r"^custom_[0-9a-f]{32}$")]
+MAX_CUSTOM_INTENTS = 40
+MAX_INTENT_CHANGES = len(INTENTS) - 1 + MAX_CUSTOM_INTENTS
+
+
+class CustomIntentIn(BaseModel):
+    label: IntentLabel
+    description: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)
+    ]
+    example: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+    enabled: bool
 
 
 class IntentSettingsIn(BaseModel):
     enabled: dict[str, IntentLabel] = Field(max_length=len(INTENTS) - 1)
+    removed: set[str] = Field(default_factory=set, max_length=MAX_INTENT_CHANGES)
+    restored: set[str] = Field(default_factory=set, max_length=MAX_INTENT_CHANGES)
+    custom: dict[CustomIntentId, CustomIntentIn] = Field(
+        default_factory=dict, max_length=MAX_CUSTOM_INTENTS,
+    )
 
 
-def _intent_settings(tenant: Tenant, member: Member, agent) -> IntentSettingsOut:
+def _removed_intents(agent: Agent) -> set[str]:
+    return {
+        key for key, label in (agent.intent_categories or {}).items()
+        if label is None and key in INTENTS and key != "unknown"
+    } | {key for key, intent in custom_intents_for(agent).items() if intent["removed"]}
+
+
+def _intent_settings(tenant: Tenant, member: Member, agent: Agent) -> IntentSettingsOut:
     enabled = categories_for(tenant, agent)
     return IntentSettingsOut(
         categories=[
             IntentCategory(id=key, label=enabled.get(key, label), enabled=key in enabled)
             for key, label in INTENTS.items()
+        ] + [
+            IntentCategory(
+                id=key, label=intent["label"], enabled=key in enabled,
+                description=intent["description"], example=intent["example"],
+            )
+            for key, intent in custom_intents_for(agent).items()
         ],
         can_edit=can_edit_tenant(member.role),
+        removed=sorted(_removed_intents(agent)),
     )
 
 
-@router.get("/agent/intents", response_model=IntentSettingsOut)
+@router.get("/agent/intents", response_model=IntentSettingsOut, response_model_exclude_none=True)
 async def list_intents(member: CurrentMember, factory: Factory) -> IntentSettingsOut:
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
         tenant = await session.get(Tenant, member.tenant_id)
@@ -160,7 +194,7 @@ async def list_intents(member: CurrentMember, factory: Factory) -> IntentSetting
         return _intent_settings(tenant, member, agent)
 
 
-@router.put("/agent/intents", response_model=IntentSettingsOut)
+@router.put("/agent/intents", response_model=IntentSettingsOut, response_model_exclude_none=True)
 async def save_intents(
     body: IntentSettingsIn,
     member: CurrentMember,
@@ -168,8 +202,15 @@ async def save_intents(
 ) -> IntentSettingsOut:
     if not can_edit_tenant(member.role):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Tu rol no permite configurar intenciones")
-    if body.enabled.keys() - (INTENTS.keys() - {"unknown"}) or any(
-        not label.isprintable() for label in body.enabled.values()
+    if (
+        body.enabled.keys() - (INTENTS.keys() - {"unknown"})
+        or body.removed & (body.enabled.keys() | body.restored)
+        or any(not label.isprintable() for label in body.enabled.values())
+        or any(
+            value and not value.isprintable()
+            for intent in body.custom.values()
+            for value in (intent.label, intent.description, intent.example)
+        )
     ):
         raise HTTPException(422, "Revisa las categorías y sus nombres")
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
@@ -177,9 +218,30 @@ async def save_intents(
             select(Tenant).where(Tenant.id == member.tenant_id).with_for_update()
         )
         agent = await agents.resolve_profile(session, member.tenant_id, member.agent_id)
+        custom = custom_intents_for(agent)
+        custom_ids = custom.keys() | body.custom.keys()
+        if (body.removed | body.restored) - ((INTENTS.keys() - {"unknown"}) | custom_ids):
+            raise HTTPException(422, "Revisa los motivos eliminados y restaurados")
         old = categories_for(tenant, agent)
-        agent.intent_categories = body.enabled
-        if old != categories_for(tenant, agent):
+        previously_removed = _removed_intents(agent)
+        removed = (previously_removed | body.removed) - body.restored
+        if len(custom_ids - removed) > MAX_CUSTOM_INTENTS:
+            raise HTTPException(
+                422, f"Este agente admite hasta {MAX_CUSTOM_INTENTS} motivos personalizados",
+            )
+        enabled = {key: label for key, label in body.enabled.items() if key not in removed}
+        for key, intent in body.custom.items():
+            custom[key] = {
+                "label": intent.label, "description": intent.description, "example": intent.example,
+                "enabled": intent.enabled, "removed": False,
+            }
+        for key in removed & custom_ids:
+            custom[key] = {**custom[key], "removed": True, "enabled": False}
+        for key in body.restored & custom_ids:
+            custom[key] = {**custom[key], "removed": False}
+        agent.intent_categories = {**enabled, **dict.fromkeys(removed - custom_ids), **custom}
+        current = categories_for(tenant, agent)
+        if old != current or removed != previously_removed or body.custom:
             audit.record(
                 session,
                 tenant_id=member.tenant_id,
@@ -187,7 +249,11 @@ async def save_intents(
                 action="agent.intent_categories",
                 entity_type="agent",
                 entity_id=agent.id,
-                diff={"enabled": sorted(body.enabled)},
+                diff={
+                    "enabled": sorted(current.keys() - {"unknown"}),
+                    "removed": sorted(removed),
+                    "custom": sorted(body.custom),
+                },
             )
         return _intent_settings(tenant, member, agent)
 

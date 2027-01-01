@@ -5,6 +5,7 @@ import type {
   AgentSimulateOut,
   AgentUpdateIn,
   AgentVersion,
+  CustomIntentInput,
   Hours,
   HoursIn,
   IntentSettings,
@@ -23,8 +24,10 @@ export function makeAgentApi(agentId?: string) {
         body: { expected_active_id: expectedActiveId },
       }),
     intents: () => api<IntentSettings>("/agent/intents"),
-    saveIntents: (enabled: Record<string, string>) =>
-      api<IntentSettings>("/agent/intents", { method: "PUT", body: { enabled } }),
+    saveIntents: (enabled: Record<string, string>, changes?: {
+      removed: string[]; restored: string[]; custom?: Record<string, CustomIntentInput>;
+    }) =>
+      api<IntentSettings>("/agent/intents", { method: "PUT", body: { enabled, ...changes } }),
     get: () => api<Agent>("/agent"),
     // Cada cambio de instrucciones crea una versión nueva.
     update: (changes: AgentUpdateIn) => api<Agent>("/agent", { method: "PATCH", body: changes }),

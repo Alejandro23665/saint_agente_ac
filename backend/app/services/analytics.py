@@ -339,6 +339,7 @@ def _avg(values: list[float]) -> float | None:
 async def build_commercial_report(
     db: AsyncSession,
     *,
+    tenant_id: uuid.UUID,
     date_from: date | None = None,
     date_to: date | None = None,
     pipeline_id: uuid.UUID | None = None,
@@ -347,7 +348,7 @@ async def build_commercial_report(
     agent_id: uuid.UUID | None = None,
 ) -> CommercialAnalyticsReport:
     """Construye el reporte completo de analíticas comerciales para el tenant activo."""
-    tenant = (await db.execute(select(Tenant).limit(1))).scalar_one_or_none()
+    tenant = await db.get(Tenant, tenant_id)
     tz, tz_name = _zone(tenant.timezone if tenant else None)
     start_d, end_d, start_utc, end_utc = _resolve_range(tz, date_from, date_to)
 
@@ -367,7 +368,11 @@ async def build_commercial_report(
         await db.execute(
             select(User.id, User.full_name, User.email)
             .join(TenantMembership, TenantMembership.user_id == User.id)
-            .where(TenantMembership.is_active.is_(True))
+            .where(
+                TenantMembership.tenant_id == tenant_id,
+                User.is_active.is_(True),
+                User.deleted_at.is_(None),
+            )
             .order_by(User.full_name)
         )
     ).all()

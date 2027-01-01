@@ -181,6 +181,7 @@ export const INTENT_OPTIONS: Record<string, string> = {
 };
 
 export const rulesApi = {
+  intentOptions: () => api<Record<string, string>>("/rules/intent-options"),
   list: () => api<AutomationRule[]>("/rules"),
   get: (id: string) => api<AutomationRule>(`/rules/${id}`),
   create: (body: RuleInput) => api<AutomationRule>("/rules", { method: "POST", body }),

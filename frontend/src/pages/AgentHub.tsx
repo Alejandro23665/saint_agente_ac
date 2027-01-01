@@ -18,7 +18,7 @@ const CARDS: { to: string; title: string; icon: IconName }[] = [
   { to: "/agente/personalidad", title: "Personalidad", icon: "sliders" },
   { to: "/agente/contenido", title: "Conocimiento", icon: "book" },
   { to: "/agente/catalogo", title: "Catálogo", icon: "package" },
-  { to: "/agente/intenciones", title: "Intenciones", icon: "chat" },
+  { to: "/agente/intenciones", title: "Motivos de conversación", icon: "chat" },
 ];
 
 export function AgentHub() {

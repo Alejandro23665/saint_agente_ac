@@ -44,14 +44,10 @@ const CONTEXT: Record<string, Context> = {
     { to: "/cuenta/horario", label: "Revisar horario" },
     { to: "/cuenta", label: "Revisar canales" },
   ] },
-  "/agente/intenciones": { title: "Intenciones en uso", icon: "chat",
-    note: "Las categorías ayudan al agente a clasificar los motivos de contacto.", links: [
-      { to: "/agente/personalidad?prueba=1", label: "Abrir el simulador del perfil", profile: true },
-    ] },
   "/agente/personalidad": { title: "Configuración del perfil", icon: "sliders", links: [
     { to: "/agente/contenido", label: "Revisar conocimiento", profile: true },
     { to: "/agente/catalogo", label: "Consultar catálogo", profile: true },
-    { to: "/agente/intenciones", label: "Revisar intenciones", profile: true },
+    { to: "/agente/intenciones", label: "Revisar motivos de conversación", profile: true },
   ] },
   "/agente/catalogo/crear": { title: "Inventario de este agente", icon: "package",
     note: "Los productos que guardes en el asistente se añadirán al perfil abierto.", links: [

@@ -72,9 +72,12 @@ test("un administrador cambia el nombre visible y desactiva una categoría", asy
   const name = await screen.findByRole("textbox", { name: "Nombre visible de Solicitud de precio" });
   await user.clear(name);
   await user.type(name, "Cotización");
+  await user.click(screen.getByRole("button", { name: /^Interés de compra/ }));
+  expect(screen.getByText("Quiero pedir dos unidades. ¿Cómo hago el pedido?")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Nombre visible de Interés de compra" })).toBeEnabled();
   await user.click(screen.getByRole("checkbox", { name: "Interés de compra" }));
   expect(screen.getByRole("checkbox", { name: "Intención desconocida" })).toBeDisabled();
-  await user.click(screen.getByRole("button", { name: "Guardar categorías" }));
+  await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
   await waitFor(() => expect(save).toHaveBeenCalledWith({ price: "Cotización" }));
 });
 
@@ -83,5 +86,57 @@ test("un asesor puede consultar categorías sin editarlas", async () => {
   vi.spyOn(agentModule, "makeAgentApi").mockReturnValue(agentApi);
   render(<MemoryRouter><ToastProvider><AgentIntents /></ToastProvider></MemoryRouter>);
   expect(await screen.findByRole("checkbox", { name: "Solicitud de precio" })).toBeDisabled();
-  expect(screen.queryByRole("button", { name: "Guardar categorías" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Guardar cambios" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Eliminar motivo" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Agregar motivo" })).not.toBeInTheDocument();
+});
+
+test("un motivo eliminado se guarda fuera de la lista y se puede restaurar inactivo", async () => {
+  const user = userEvent.setup();
+  const inactive = settings.categories.map((entry) =>
+    entry.id === "price" ? { ...entry, enabled: false } : entry,
+  );
+  vi.spyOn(agentApi, "intents").mockResolvedValue(settings);
+  const save = vi.spyOn(agentApi, "saveIntents")
+    .mockResolvedValueOnce({ ...settings, categories: inactive, removed: ["price"] })
+    .mockResolvedValueOnce({ ...settings, categories: inactive, removed: [] });
+  vi.spyOn(agentModule, "makeAgentApi").mockReturnValue(agentApi);
+  render(<MemoryRouter><ToastProvider><AgentIntents /></ToastProvider></MemoryRouter>);
+  await user.click(await screen.findByRole("button", { name: "Eliminar motivo" }));
+  expect(screen.queryByRole("checkbox", { name: "Solicitud de precio" })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+  await waitFor(() => expect(save).toHaveBeenNthCalledWith(
+    1, { purchase: "Interés de compra" }, { removed: ["price"], restored: [] },
+  ));
+  await user.click(screen.getByText("Motivos eliminados (1)"));
+  await user.click(screen.getByRole("button", { name: "Restaurar Solicitud de precio" }));
+  expect(screen.getByRole("checkbox", { name: "Solicitud de precio" })).not.toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+  await waitFor(() => expect(save).toHaveBeenNthCalledWith(
+    2, { purchase: "Interés de compra" }, { removed: [], restored: ["price"] },
+  ));
+});
+
+test("un administrador agrega y guarda un motivo con su criterio de detección", async () => {
+  const user = userEvent.setup();
+  vi.spyOn(agentApi, "intents").mockResolvedValue(settings);
+  const save = vi.spyOn(agentApi, "saveIntents").mockImplementation(async (_enabled, changes) => ({
+    ...settings,
+    categories: [
+      ...settings.categories,
+      ...Object.entries(changes?.custom ?? {}).map(([id, category]) => ({ id, ...category })),
+    ],
+  }));
+  vi.spyOn(agentModule, "makeAgentApi").mockReturnValue(agentApi);
+  render(<MemoryRouter><ToastProvider><AgentIntents /></ToastProvider></MemoryRouter>);
+  await user.click(await screen.findByRole("button", { name: "Agregar motivo" }));
+  await user.type(screen.getByRole("textbox", { name: "Nombre del motivo" }), "Demostración");
+  await user.type(screen.getByRole("textbox", { name: "¿Cuándo debe reconocerlo Saint?" }), "Pide ver el producto en acción.");
+  await user.click(screen.getByRole("button", { name: "Añadir a la lista" }));
+  expect(screen.getByRole("checkbox", { name: "Demostración" })).toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(Object.values(save.mock.calls[0][1]?.custom ?? {})).toEqual([{
+    label: "Demostración", description: "Pide ver el producto en acción.", example: "", enabled: true,
+  }]);
 });

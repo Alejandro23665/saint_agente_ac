@@ -12,6 +12,7 @@ from app.models import Contact, Conversation, HandoffEvent, LLMRun, Tenant
 from app.models.enums import ConversationMode, HandoffReason, LLMRunStatus
 from app.services import conversation_intelligence as intelligence
 from app.services import conversation_signals as signals
+from app.services.agents import ensure_active_agent
 from app.services.bot_reply import ReplyOutcome
 from app.services.outbound import Senders, SendOutcome, queue_text, send_queued_message
 from app.workers import ingest
@@ -178,3 +179,29 @@ async def test_categoria_desactivada_no_se_aplica(chat) -> None:
         conversation = await session.scalar(select(Conversation))
         assert conversation.intelligence["intent"] == "unknown"
         assert conversation.intelligence["intent_confidence"] is None
+
+
+async def test_worker_clasifica_un_motivo_personalizado(chat) -> None:
+    custom_id = "custom_0123456789abcdef0123456789abcdef"
+    example = "¿Pueden mostrarme cómo funciona?"
+    description = "El cliente pide ver el producto en acción."
+    await chat.receive(upsert("m1", text=example))
+    async with tenant_session(chat.tenant_id, factory=chat.factory) as session:
+        agent = await ensure_active_agent(session, chat.tenant_id)
+        agent.intent_categories = {
+            custom_id: {
+                "label": "Demostración", "description": description,
+                "example": example, "enabled": True, "removed": False,
+            },
+        }
+    llm = FakeLLM(text=json.dumps({**json.loads(AI_RESULT), "intent": custom_id}))
+    assert await analyze(chat, llm)
+    model_input = json.loads(llm.calls[0]["messages"][0]["content"])
+    assert model_input["categorias"][custom_id] == "Demostración"
+    assert model_input["criterios_personalizados"][custom_id] == {
+        "descripcion": description, "ejemplo": example,
+    }
+    async with tenant_session(chat.tenant_id, factory=chat.factory) as session:
+        conversation = await session.scalar(select(Conversation))
+        assert conversation.intelligence["intent"] == custom_id
+        assert conversation.intelligence["intent_label"] == "Demostración"

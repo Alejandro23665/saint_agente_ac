@@ -1,7 +1,7 @@
 """Tabla agents: agentes de IA que configura cada negocio (router, faq, ventas...)."""
 
 from decimal import Decimal
-from typing import Any
+from typing import Any, TypedDict
 
 from sqlalchemy import CheckConstraint, Numeric, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
@@ -9,6 +9,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TenantOwned, Timestamps, UUIDPrimaryKey
 from app.models.enums import AgentKind, pg_enum
+
+
+class CustomIntent(TypedDict):
+    label: str
+    description: str
+    example: str
+    enabled: bool
+    removed: bool
 
 
 class Agent(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
@@ -31,7 +39,8 @@ class Agent(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
     temperature: Mapped[Decimal] = mapped_column(Numeric(3, 2), server_default="0.30")
     tools: Mapped[list[Any]] = mapped_column(JSONB, server_default="[]")
     handoff_rules: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
-    intent_categories: Mapped[dict[str, str] | None] = mapped_column(JSONB)
+    # An absent key is inactive. A JSON null marks a category removed from this profile.
+    intent_categories: Mapped[dict[str, str | CustomIntent | None] | None] = mapped_column(JSONB)
     is_active: Mapped[bool] = mapped_column(server_default="true")
     current_version: Mapped[int] = mapped_column(server_default="1")
 

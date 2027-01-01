@@ -599,20 +599,6 @@
 .insights-preview { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .insights-card-full { grid-column: 1 / -1; }
 .insights-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
-.intent-form { display: grid; gap: 10px; max-width: 720px; padding: 20px; }
-.intent-form > button { justify-self: start; margin-top: 6px; }
-.intent-head {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line);
-  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted);
-}
-.intent-row {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line-subtle);
-}
-.intent-row:last-of-type { border-bottom: 0; }
-.intent-row label { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; cursor: pointer; }
-.intent-row label input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--intense); flex: none; }
 .msg-audio { max-width: 100%; }
 .msg-photo {
   width: min(240px, 62vw); max-width: 100%; aspect-ratio: 4 / 3;

@@ -62,6 +62,8 @@ export function RuleEditor({
 }) {
   const { members } = useDashboard();
   const tags = useResource(crmApi.tags);
+  const customIntents = useResource(rulesApi.intentOptions);
+  const intentOptions = { ...INTENT_OPTIONS, ...customIntents.data };
   const [name, setName] = useState(rule?.name ?? "");
   const [description, setDescription] = useState(rule?.description ?? "");
   const [isActive, setIsActive] = useState(rule?.is_active ?? true);
@@ -281,7 +283,10 @@ export function RuleEditor({
                   value={String(clause.value ?? "price")}
                   onChange={(e) => updateCondition(index, { value: e.target.value })}
                 >
-                  {Object.entries(INTENT_OPTIONS).map(([key, label]) => (
+                  {typeof clause.value === "string" && !Object.hasOwn(intentOptions, clause.value) && (
+                    <option value={clause.value}>Motivo no disponible</option>
+                  )}
+                  {Object.entries(intentOptions).map(([key, label]) => (
                     <option key={key} value={key}>{label}</option>
                   ))}
                 </SelectField>
