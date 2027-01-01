@@ -141,7 +141,7 @@ test("lista los documentos con su estado, tamaño y el motivo si fallaron", asyn
   expect(within(failed).getByRole("button", { name: "Reintentar Lista de precios" })).toBeInTheDocument();
   expect(within(row("Promociones")).getByText("Procesando")).toBeInTheDocument();
   expect(within(row("Promociones")).queryByRole("button", { name: /Reintentar/ })).not.toBeInTheDocument();
-  expect(screen.getByText("El agente ya usa este conocimiento")).toBeInTheDocument();
+  expect(screen.getByRole("complementary", { name: "Fuentes del agente" })).toHaveTextContent("1 de 3 fuentes listas para responder.");
 });
 
 test("un agente solo puede mirar", async () => {
@@ -272,7 +272,7 @@ test("ver los fragmentos de un documento", async () => {
   const user = userEvent.setup();
   await screen.findByText("Horarios y ubicación");
   await user.click(screen.getByRole("button", { name: "Ver los fragmentos de Horarios y ubicación" }));
-  const dialog = await screen.findByRole("dialog", { name: "Horarios y ubicación" });
+  const dialog = await screen.findByRole("complementary", { name: "Horarios y ubicación" });
   expect(await within(dialog).findByText("Abrimos de lunes a viernes de 8 a 18.")).toBeInTheDocument();
   expect(within(dialog).getByText(/120 tokens · listo para buscar/)).toBeInTheDocument();
   expect(within(dialog).getByText(/todavía sin procesar/)).toBeInTheDocument();

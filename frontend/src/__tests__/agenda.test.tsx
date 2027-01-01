@@ -71,7 +71,7 @@ test("la agenda se abre desde una conversación y confirma un espacio real", asy
   const confirm = form.getByRole("button", { name: "Confirmar cita" });
   await waitFor(() => expect(confirm).toBeEnabled());
   await operator.click(confirm);
-  const detail = within(await screen.findByRole("dialog", { name: "Detalle de cita" }));
+  const detail = within(await screen.findByRole("complementary", { name: "Consulta" }));
   await detail.findByRole("heading", { name: "Consulta" });
   expect(posted).toMatchObject({ contact_id: "k1", conversation_id: "c1", service_id: "s1", starts_at: start });
   await operator.click(detail.getByRole("button", { name: "Cancelar cita" }));

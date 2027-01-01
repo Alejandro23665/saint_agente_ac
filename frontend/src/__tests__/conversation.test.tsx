@@ -219,7 +219,9 @@ test("filtra los clientes y navega a su ficha", async () => {
     const params = new URL(call.url, "http://panel.test").searchParams;
     return params.get("q") === "Panadería" && params.get("origin") === "whatsapp";
   })).toBe(true));
-  await user.click(await screen.findByRole("link", { name: /María del CRM/ }));
+  await user.click(await screen.findByRole("button", { name: /María del CRM/ }));
+  const preview = await screen.findByRole("complementary", { name: "María del CRM" });
+  await user.click(within(preview).getByRole("link", { name: "Abrir ficha" }));
   expect(await screen.findByRole("heading", { name: "María del CRM" })).toBeInTheDocument();
 }, 15000);
 

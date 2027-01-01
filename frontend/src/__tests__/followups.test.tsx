@@ -160,7 +160,7 @@ test("muestra seguimientos por revisar, permite editar y aprobar, y crear una re
 
   // Revisar, editar y aprobar seguimiento pendiente
   await user.click(screen.getByRole("button", { name: "Revisar y aprobar" }));
-  const reviewDialog = await screen.findByRole("dialog", { name: "Revisar mensaje de seguimiento" });
+  const reviewDialog = await screen.findByRole("complementary", { name: "Revisar seguimiento" });
   const textarea = within(reviewDialog).getByLabelText("Texto a enviar");
   await user.clear(textarea);
   await user.type(textarea, "Hola Carlos, ¿confirmamos tu pedido?");

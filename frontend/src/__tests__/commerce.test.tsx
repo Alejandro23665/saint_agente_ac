@@ -156,13 +156,15 @@ test("muestra cotización aceptada, vista imprimible no fiscal y conversión a p
   const user = userEvent.setup();
 
   // Ver vista imprimible y aviso no fiscal
-  await user.click(screen.getByRole("button", { name: "Ver / Imprimir" }));
+  await user.click(screen.getByRole("button", { name: "Ver detalle" }));
+  const panel = await screen.findByRole("complementary", { name: /COT-2026-0001/ });
+  await user.click(await within(panel).findByRole("button", { name: "Ver documento / Imprimir" }));
   const modal = await screen.findByRole("dialog", { name: /COT-2026-0001/ });
   expect(within(modal).getByText(/NO constituye una factura fiscal/)).toBeInTheDocument();
   await user.click(within(modal).getAllByRole("button", { name: "Cerrar" })[0]);
 
   // Convertir en pedido operativo sin confirmar pago
   await user.click(screen.getByRole("button", { name: "Convertir en pedido" }));
-  expect(await screen.findByText("PED-2026-0001")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "PED-2026-0001" })).toBeInTheDocument();
   expect(screen.getByText("Pago sin confirmar")).toBeInTheDocument();
 });

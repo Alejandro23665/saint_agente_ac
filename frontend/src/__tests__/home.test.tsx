@@ -176,7 +176,7 @@ test("el equipo de atención no consulta el consumo y puede revisar un pedido co
   const link = await screen.findByRole("link", {name:"Revisar pedido PV-3"});
   expect(urls.some(url => url.startsWith("/usage"))).toBe(false);
   await userEvent.click(link);
-  expect(await screen.findByText("PV-3")).toBeVisible();
+  expect(await screen.findByRole("complementary", { name: "PV-3" })).toBeVisible();
   expect(screen.queryByText("PV-4")).toBeNull();
   await userEvent.click(screen.getByRole("link",{name:"Ver todos los pedidos"}));
   expect(await screen.findByText("PV-4")).toBeVisible();

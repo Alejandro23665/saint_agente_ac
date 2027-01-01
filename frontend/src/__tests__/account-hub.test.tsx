@@ -30,6 +30,11 @@ function fakeApi(opts: { instagram?: unknown[]; numbers?: unknown[]; facebook?: 
         active_tenant: tenant,
       });
     }
+    const profile = { id: "juan", name: "Juan", is_active: true, version: 1, can_edit: true };
+    if (url === "/agents") return json(200, [profile]);
+    if (url === "/agent" || url.startsWith("/agent?")) return json(200, {
+      ...profile, instructions: "", tone: "amigable", model: "saint",
+    });
     if (url === "/tenant") {
       return json(200, {
         id: "t1",
@@ -159,20 +164,18 @@ test("Configurar teléfono lista los números registrados", async () => {
   expect(await screen.findByText("+58 412 1234567", {}, { timeout: 4000 })).toBeInTheDocument();
 });
 
-test("Agente muestra Personalidad, Contenido y Catálogo; el catálogo ofrece tres formas", async () => {
+test("un agente tiene ficha propia y el inventario ofrece tres fuentes", async () => {
   fakeApi({ instagram: [], numbers: [] });
   renderAt("/agente");
   const user = userEvent.setup();
-  for (const title of ["Personalidad", "Contenido", "Catálogo"]) {
-    expect(await within(await screen.findByRole("main")).findByRole("link", { name: new RegExp(title) }, { timeout: 4000 })).toBeInTheDocument();
-  }
-  await user.click(within(screen.getByRole("main")).getByRole("link", { name: /Catálogo/ }));
-  for (const mode of ["Catálogo en PDF", "Base de datos del cliente", "Crear el catálogo"]) {
-    expect(await screen.findByRole("region", { name: mode })).toBeInTheDocument();
-  }
-  // Los tres modos del catálogo ya están activos: PDF, base de datos del cliente y creador con chat.
-  expect(screen.getByRole("link", { name: "Subir el PDF" })).toHaveAttribute("href", "/agente/contenido");
-  expect(screen.getByRole("link", { name: "Conectar base de datos" })).toHaveAttribute("href", "/agente/catalogo/fuentes");
-  expect(screen.getByRole("link", { name: "Crear con chat" })).toHaveAttribute("href", "/agente/catalogo/crear");
-  expect(screen.queryByText("Próximamente")).not.toBeInTheDocument();
+  await user.click(await screen.findByRole("link", { name: "Configurar" }));
+  const sections = await screen.findByRole("navigation", { name: "Secciones del agente" });
+  expect(within(sections).getByRole("link", { name: "Personalidad" })).toHaveAttribute("href", "/agente/personalidad?perfil=juan");
+  expect(within(sections).getByRole("link", { name: "Conocimiento" })).toHaveAttribute("href", "/agente/contenido?perfil=juan");
+  await user.click(within(sections).getByRole("link", { name: "Catálogo" }));
+  const importControl = await screen.findByText("Importar o conectar");
+  await user.click(importControl);
+  expect(screen.getByRole("link", { name: "Subir un PDF como conocimiento" })).toHaveAttribute("href", "/agente/contenido?perfil=juan");
+  expect(screen.getByRole("link", { name: "Conectar una fuente externa" })).toHaveAttribute("href", "/agente/catalogo/fuentes?perfil=juan");
+  expect(within(importControl.closest("details")!).getByRole("link", { name: "Cargar varios con el asistente" })).toHaveAttribute("href", "/agente/catalogo/crear?perfil=juan");
 });

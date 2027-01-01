@@ -126,10 +126,10 @@ test("crea una regla visual CUANDO -> ENTONCES, la simula y aprueba una ejecuci�
   expect(await screen.findByText("Precios")).toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Simular" }));
-  const simDialog = await screen.findByRole("dialog", { name: "Simular regla: Precios" });
+  const simDialog = await screen.findByRole("complementary", { name: "Simular: Precios" });
   await user.click(within(simDialog).getByRole("button", { name: "Ejecutar simulación" }));
   expect(await within(simDialog).findByText("Coincide — se ejecutaría")).toBeInTheDocument();
-  await user.click(within(simDialog).getAllByRole("button", { name: "Cerrar" })[0]);
+  await user.click(within(simDialog).getByRole("button", { name: "Cerrar detalle" }));
 
   await user.click(screen.getByRole("button", { name: "Registro de ejecuciones" }));
   expect(await screen.findByText("Pendiente de confirmación")).toBeInTheDocument();

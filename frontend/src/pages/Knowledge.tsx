@@ -103,6 +103,8 @@ export function Knowledge() {
         )}
       </div>
 
+      {!canEdit && <p className="muted">Solo lectura</p>}
+
       {list.error && (
         <Alert kind="error" title="No pudimos cargar el conocimiento">
           {list.error}{" "}
@@ -115,7 +117,7 @@ export function Knowledge() {
       <ContextSplit context={selectedSource
         ? <KnowledgeDetail key={selectedSource.id} source={selectedSource} onClose={() => setSelectedSourceId(null)} />
         : !list.loading && !list.error && <SalesContextPanel title="Fuentes del agente" icon="book">
-          <p>{sources.length ? `${ready} de ${sources.length} fuentes listas para responder.` : "Agrega archivos, enlaces o texto para que el agente pueda consultar la informaci?n de tu negocio."}</p>
+          <p>{sources.length ? `${ready} de ${sources.length} fuentes listas para responder.` : "Agrega archivos, enlaces o texto para que el agente pueda consultar la información de tu negocio."}</p>
         </SalesContextPanel>}>
       {list.loading ? (
         <div className="center-box">

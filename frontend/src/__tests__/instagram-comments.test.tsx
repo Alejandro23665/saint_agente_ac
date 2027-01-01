@@ -111,7 +111,7 @@ test("muestra comentario de Instagram, genera borrador IA sin enviarlo y diferen
   const user = userEvent.setup();
 
   await user.click(screen.getByRole("button", { name: "Gestionar y responder" }));
-  const modal = await screen.findByRole("dialog", { name: /@sofia_cliente/ });
+  const modal = await screen.findByRole("complementary", { name: /@sofia_cliente/ });
 
   // Diferencia visual entre respuesta pública y mensaje privado (DM)
   expect(within(modal).getByRole("button", { name: "Respuesta pública (comentario)" })).toBeInTheDocument();

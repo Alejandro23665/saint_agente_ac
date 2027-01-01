@@ -90,7 +90,12 @@ function renderUsage() {
 
 const cards = () => screen.findByRole("region", { name: "Resumen del periodo" });
 
+beforeEach(() => {
+  vi.setSystemTime(new Date(2026, 10, 16, 12));
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   storeSession(null);
   localStorage.clear();

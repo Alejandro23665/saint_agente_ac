@@ -100,6 +100,7 @@ test("muestra el tablero de embudos, mueve una oportunidad de etapa y la marca g
       const status = u.searchParams.get("status");
       return json(200, status ? opps.filter((o) => o.status === status) : opps);
     }
+    if (u.pathname === "/pipelines/opportunities/o1" && method === "GET") return json(200, { ...opps[0], events: [] });
     if (u.pathname === "/pipelines/opportunities/o1" && method === "PATCH") {
       opps = opps.map((o) => (o.id === "o1" ? { ...o, ...body } : o));
       return json(200, { ...opps[0], events: [] });
@@ -113,11 +114,13 @@ test("muestra el tablero de embudos, mueve una oportunidad de etapa y la marca g
   expect(await screen.findByText("Pedido corporativo")).toBeInTheDocument();
 
   // Mover de etapa
-  await user.selectOptions(screen.getByLabelText("Mover etapa"), "s2");
+  await user.click(screen.getByRole("button", { name: "Pedido corporativo" }));
+  const panel = await screen.findByRole("complementary", { name: "Pedido corporativo" });
+  await user.selectOptions(await within(panel).findByLabelText("Mover a etapa"), "s2");
   expect(opps[0].stage_id).toBe("s2");
 
   // Marcar como ganada y verificar aviso de que no confirma pago
-  await user.click(screen.getByRole("button", { name: "Ganada" }));
+  await user.click(within(panel).getByRole("button", { name: "Marcar ganada" }));
   const modal = await screen.findByRole("dialog", { name: "Marcar oportunidad como ganada" });
   expect(within(modal).getByText(/no confirma un pago/i)).toBeInTheDocument();
   await user.type(within(modal).getByLabelText("Motivo de cierre"), "Cliente aceptó");

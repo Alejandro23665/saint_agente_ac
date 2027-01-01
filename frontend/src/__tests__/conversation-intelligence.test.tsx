@@ -1,7 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { agentApi } from "../api/agent";
+import { MemoryRouter } from "react-router-dom";
+import * as agentModule from "../api/agent";
+
+const { agentApi } = agentModule;
 import type { Conversation, IntentSettings } from "../api/types";
 import { ConversationInsights } from "../components/ConversationInsights";
 import { ToastProvider } from "../components/Toast";
@@ -64,7 +67,8 @@ test("un administrador cambia el nombre visible y desactiva una categoría", asy
   const user = userEvent.setup();
   vi.spyOn(agentApi, "intents").mockResolvedValue(settings);
   const save = vi.spyOn(agentApi, "saveIntents").mockResolvedValue(settings);
-  render(<ToastProvider><AgentIntents /></ToastProvider>);
+  vi.spyOn(agentModule, "makeAgentApi").mockReturnValue(agentApi);
+  render(<MemoryRouter><ToastProvider><AgentIntents /></ToastProvider></MemoryRouter>);
   const name = await screen.findByRole("textbox", { name: "Nombre visible de Solicitud de precio" });
   await user.clear(name);
   await user.type(name, "Cotización");
@@ -76,7 +80,8 @@ test("un administrador cambia el nombre visible y desactiva una categoría", asy
 
 test("un asesor puede consultar categorías sin editarlas", async () => {
   vi.spyOn(agentApi, "intents").mockResolvedValue({ ...settings, can_edit: false });
-  render(<ToastProvider><AgentIntents /></ToastProvider>);
+  vi.spyOn(agentModule, "makeAgentApi").mockReturnValue(agentApi);
+  render(<MemoryRouter><ToastProvider><AgentIntents /></ToastProvider></MemoryRouter>);
   expect(await screen.findByRole("checkbox", { name: "Solicitud de precio" })).toBeDisabled();
   expect(screen.queryByRole("button", { name: "Guardar categorías" })).not.toBeInTheDocument();
 });
