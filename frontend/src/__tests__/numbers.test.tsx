@@ -151,7 +151,8 @@ test("conectar: muestra el QR y se cierra solo cuando el teléfono queda vincula
   renderNumbers();
   const user = userEvent.setup();
 
-  await user.click((await screen.findAllByRole("button", { name: "Conectar un número" }))[0]);
+  const emptyState = await screen.findByText("Todavía no conectas un número");
+  await user.click(within(emptyState.closest("section")!).getByRole("button", { name: "Conectar un número" }));
   const dialog = await screen.findByRole("dialog", { name: "Conectar un número de WhatsApp" });
   await user.click(within(dialog).getByRole("switch"));
   await user.click(within(dialog).getByRole("button", { name: "Generar QR" }));
