@@ -34,9 +34,12 @@
   padding: 0 0.65rem;
   border-radius: 9px;
   border: 1px solid var(--border, #cbd5e1);
-  background: var(--surface, #fff);
+  background-color: var(--surface, #fff);
   color: var(--text, #0f172a);
   font-size: 0.875rem;
+}
+.analytics-filter-field select {
+  padding-right: 34px;
 }
 
 .analytics-presets {

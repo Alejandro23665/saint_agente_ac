@@ -75,6 +75,7 @@ class Member:
     user_id: uuid.UUID
     tenant_id: uuid.UUID
     role: MembershipRole
+    agent_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)

@@ -9,13 +9,10 @@ import { AppLayout } from "./layout/AppLayout";
 import { AcceptInvitation } from "./pages/AcceptInvitation";
 import { AccountBusiness, AccountFrame, AccountHours, AccountHub, AccountInstagram, AccountPhones } from "./pages/AccountHub";
 import { AdminFrame, AdminTenants, AdminUsers } from "./pages/AdminConsole";
-import { AgentPage } from "./pages/Agent";
 import { AgentCatalog, AgentFrame, AgentHub } from "./pages/AgentHub";
 import { AgentIntents } from "./pages/AgentIntents";
 import { ChooseBusiness } from "./pages/ChooseBusiness";
 import { DataSources } from "./pages/DataSources";
-import { History } from "./pages/History";
-import { Inbox } from "./pages/Inbox";
 import { Knowledge } from "./pages/Knowledge";
 import { Login } from "./pages/Login";
 import { Numbers } from "./pages/Numbers";
@@ -23,10 +20,13 @@ import { Register } from "./pages/Register";
 import { Settings } from "./pages/Settings";
 import { Team } from "./pages/Team";
 import { Usage } from "./pages/Usage";
-import { CatalogChatBuilder } from "./saint/CatalogChatBuilder";
 import { SaintOnboarding } from "./saint/SaintOnboarding";
 import { SimpleHome } from "./simple/SimpleHome";
 
+const History = lazy(() => import("./pages/History").then((module) => ({ default: module.History })));
+const Inbox = lazy(() => import("./pages/Inbox").then((module) => ({ default: module.Inbox })));
+const AgentPage = lazy(() => import("./pages/Agent").then((module) => ({ default: module.AgentPage })));
+const CatalogChatBuilder = lazy(() => import("./saint/CatalogChatBuilder").then((module) => ({ default: module.CatalogChatBuilder })));
 const Customers = lazy(() => import("./pages/Customers").then((module) => ({ default: module.Customers })));
 const Rules = lazy(() => import("./pages/Rules").then((module) => ({ default: module.Rules })));
 const Quality = lazy(() => import("./pages/Quality").then((module) => ({ default: module.Quality })));
@@ -126,7 +126,7 @@ export function App() {
           <Route path="instagram" element={<AccountInstagram />} />
         </Route>
         <Route path="numeros" element={<Numbers />} />
-        <Route path="bandeja/:id?" element={<Inbox />} />
+        <Route path="bandeja/:id?" element={<Suspense fallback={<Splash />}><Inbox /></Suspense>} />
         <Route path="clientes/:id?" element={<Suspense fallback={<Splash />}><Customers /></Suspense>} />
         <Route path="reglas" element={<Suspense fallback={<Splash />}><Rules /></Suspense>} />
         <Route path="calidad" element={<Suspense fallback={<Splash />}><Quality /></Suspense>} />
@@ -139,13 +139,13 @@ export function App() {
         <Route path="pedidos" element={<Suspense fallback={<Splash />}><QuotesOrders initialTab="orders" /></Suspense>} />
         <Route path="instagram/comentarios" element={<Suspense fallback={<Splash />}><InstagramComments /></Suspense>} />
         <Route path="analiticas" element={<Suspense fallback={<Splash />}><Analytics /></Suspense>} />
-        <Route path="historial/:id?" element={<History />} />
+        <Route path="historial/:id?" element={<Suspense fallback={<Splash />}><History /></Suspense>} />
         <Route path="agente" element={<AgentFrame />}>
           <Route index element={<AgentHub />} />
-          <Route path="personalidad" element={<AgentPage />} />
+          <Route path="personalidad" element={<Suspense fallback={<Splash />}><AgentPage /></Suspense>} />
           <Route path="contenido" element={<Knowledge />} />
           <Route path="catalogo" element={<AgentCatalog />} />
-          <Route path="catalogo/crear" element={<CatalogChatBuilder />} />
+          <Route path="catalogo/crear" element={<Suspense fallback={<Splash />}><CatalogChatBuilder /></Suspense>} />
           <Route path="catalogo/fuentes" element={<DataSources />} />
           <Route path="intenciones" element={<AgentIntents />} />
         </Route>

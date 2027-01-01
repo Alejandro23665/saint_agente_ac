@@ -92,7 +92,9 @@
 
 @media (max-width: 768px) {
   .page-guide-dock {
-    left: 12px;
-    bottom: 72px;
+    left: auto;
+    right: 14px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    flex-direction: row-reverse;
   }
 }

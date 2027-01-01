@@ -1,6 +1,9 @@
 .pipe-page { display: flex; flex-direction: column; gap: 16px; }
-.pipe-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-.pipe-toolbar { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.pipe-head { display: flex; flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.pipe-toolbar { display: flex; flex-direction: row; justify-content: flex-start; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.pipe-toolbar > .field { flex: 1 1 170px; min-width: 148px; }
+.pipe-toolbar > .field:nth-child(3) { flex: 2 1 240px; }
+.pipe-toolbar > .btn { margin-bottom: 2px; }
 .pipe-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
 
 /* Guía rápida integrada */

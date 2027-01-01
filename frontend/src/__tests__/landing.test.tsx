@@ -25,6 +25,7 @@ it("conecta los cuatro casos con funciones de Saint y ofrece la prueba tras la c
 
 it("muestra ejemplos de respuestas y transcripción al cambiar de modelo", async () => {
   const user = setup();
+  await user.click(screen.getByText("Conoce los modelos de IA disponibles"));
   expect(screen.getByText("Gemini · Google")).toBeVisible();
   const panel = screen.getByRole("region", { name: "Modelos de inteligencia artificial" });
   expect(within(panel).queryByRole("link")).toBeNull();
@@ -56,7 +57,7 @@ it("reserva posiciones independientes para historias, reels, voz y mensajes", ()
 it("centra la portada en el registro y mantiene la demo en la navegación", () => {
   setup();
   const hero = within(screen.getByRole("heading", { level: 1 }).closest("section")!);
-  expect(hero.getAllByRole("link")).toHaveLength(1);
+  expect(hero.getByRole("link", { name: "Probar un pedido de ejemplo" })).toHaveAttribute("href", "#demo");
   expect(hero.getByRole("link", { name: "Probar gratis" })).toHaveAttribute("href", "/registro");
   expect(hero.queryByRole("button")).toBeNull();
   expect(screen.getByRole("link", { name: "Demo interactiva" })).toHaveAttribute("href", "#demo");

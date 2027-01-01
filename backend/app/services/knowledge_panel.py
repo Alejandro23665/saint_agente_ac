@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.db.session import SessionFactory, tenant_session
 from app.models import KnowledgeChunk, KnowledgeSource, User
 from app.models.enums import KnowledgeSourceType, ProcessingStatus
-from app.services import audit, knowledge
+from app.services import agents, audit, knowledge
 from app.services.members import (
     ConflictError,
     InvalidInputError,
@@ -72,7 +72,7 @@ def _require_edit(member: Member) -> None:
         raise PermissionDeniedError("Tu rol no te permite cambiar el conocimiento del negocio")
 
 
-def _sources_query():
+def _sources_query(agent_id: uuid.UUID):
     # Caracteres de cada documento, sumando sus fragmentos (con el solape, es aproximado).
     size = (
         select(func.coalesce(func.sum(func.length(KnowledgeChunk.content)), 0))
@@ -80,8 +80,10 @@ def _sources_query():
         .correlate(KnowledgeSource)
         .scalar_subquery()
     )
-    return select(KnowledgeSource, User.full_name, size).outerjoin(
-        User, User.id == KnowledgeSource.created_by
+    return (
+        select(KnowledgeSource, User.full_name, size)
+        .where(KnowledgeSource.agent_id == agent_id)
+        .outerjoin(User, User.id == KnowledgeSource.created_by)
     )
 
 
@@ -100,8 +102,10 @@ def _info(source: KnowledgeSource, name: str | None, characters: int) -> SourceI
     )
 
 
-async def _one(session: AsyncSession, source_id: uuid.UUID) -> SourceInfo:
-    row = (await session.execute(_sources_query().where(KnowledgeSource.id == source_id))).first()
+async def _one(session: AsyncSession, source_id: uuid.UUID, agent_id: uuid.UUID) -> SourceInfo:
+    row = (
+        await session.execute(_sources_query(agent_id).where(KnowledgeSource.id == source_id))
+    ).first()
     if row is None:
         raise NotFoundError("Ese documento no existe")
     return _info(*row)
@@ -109,7 +113,8 @@ async def _one(session: AsyncSession, source_id: uuid.UUID) -> SourceInfo:
 
 async def list_sources(member: Member, *, factory: Factory = SessionFactory) -> list[SourceInfo]:
     async with tenant_session(member.tenant_id, factory=factory) as session:
-        rows = await session.execute(_sources_query().order_by(KnowledgeSource.title))
+        agent = await agents.resolve_profile(session, member.tenant_id, member.agent_id)
+        rows = await session.execute(_sources_query(agent.id).order_by(KnowledgeSource.title))
         return [_info(*row) for row in rows]
 
 
@@ -117,7 +122,8 @@ async def get_source(
     member: Member, source_id: uuid.UUID, *, factory: Factory = SessionFactory
 ) -> tuple[SourceInfo, list[ChunkInfo]]:
     async with tenant_session(member.tenant_id, factory=factory) as session:
-        info = await _one(session, source_id)
+        agent = await agents.resolve_profile(session, member.tenant_id, member.agent_id)
+        info = await _one(session, source_id, agent.id)
         chunks = await session.execute(
             select(
                 KnowledgeChunk.chunk_index,
@@ -146,12 +152,15 @@ async def upload_text(
     title = " ".join(title.split())
     if len(title) > TITLE_MAX:
         raise InvalidInputError(f"El título admite hasta {TITLE_MAX} caracteres")
+    async with tenant_session(member.tenant_id, factory=factory) as session:
+        agent_id = (await agents.resolve_profile(session, member.tenant_id, member.agent_id)).id
     try:
         prepared = await knowledge.prepare_text(
             member.tenant_id,
             title,
             text,
             source_type=source_type,
+            agent_id=agent_id,
             created_by=member.user_id,
             max_chars=MAX_PANEL_CHARS,
             factory=factory,
@@ -170,7 +179,7 @@ async def upload_text(
                 diff={"title": title, "chunks": prepared.chunk_count},
                 ip=ip,
             )
-        info = await _one(session, prepared.source_id)
+        info = await _one(session, prepared.source_id, agent_id)
     return Uploaded(info, prepared.already_loaded)
 
 
@@ -180,7 +189,12 @@ async def retry(
     """Vuelve a dejarlo 'processing' para que el worker lo intente otra vez."""
     _require_edit(member)
     async with tenant_session(member.tenant_id, factory=factory) as session:
-        source = await session.get(KnowledgeSource, source_id, with_for_update=True)
+        agent = await agents.resolve_profile(session, member.tenant_id, member.agent_id)
+        source = await session.scalar(
+            select(KnowledgeSource)
+            .where(KnowledgeSource.id == source_id, KnowledgeSource.agent_id == agent.id)
+            .with_for_update()
+        )
         if source is None:
             raise NotFoundError("Ese documento no existe")
         if source.status == ProcessingStatus.READY:
@@ -188,7 +202,7 @@ async def retry(
         source.status = ProcessingStatus.PROCESSING
         source.error = None
         await session.flush()
-        return await _one(session, source_id)
+        return await _one(session, source_id, agent.id)
 
 
 async def delete_source(
@@ -200,7 +214,12 @@ async def delete_source(
 ) -> None:
     _require_edit(member)
     async with tenant_session(member.tenant_id, factory=factory) as session:
-        source = await session.get(KnowledgeSource, source_id, with_for_update=True)
+        agent = await agents.resolve_profile(session, member.tenant_id, member.agent_id)
+        source = await session.scalar(
+            select(KnowledgeSource)
+            .where(KnowledgeSource.id == source_id, KnowledgeSource.agent_id == agent.id)
+            .with_for_update()
+        )
         if source is None:
             raise NotFoundError("Ese documento no existe")
         audit.record(

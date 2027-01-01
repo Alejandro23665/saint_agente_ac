@@ -1,10 +1,11 @@
 """Tabla catalog_items: productos y servicios del negocio (cuando usa la BD de Saint)."""
 
+import uuid
 from decimal import Decimal
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import CHAR, CheckConstraint, Index, Numeric, Text, UniqueConstraint
+from sqlalchemy import CHAR, CheckConstraint, ForeignKey, Index, Numeric, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,7 +18,7 @@ class CatalogItem(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
 
     __tablename__ = "catalog_items"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "sku"),
+        UniqueConstraint("agent_id", "sku"),
         CheckConstraint("price >= 0", name="price_not_negative"),
         Index("ix_catalog_items_tenant_id_is_active", "tenant_id", "is_active"),
         Index(
@@ -35,6 +36,9 @@ class CatalogItem(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
     )
 
     sku: Mapped[str | None] = mapped_column(Text)
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="CASCADE"), nullable=True
+    )
     name: Mapped[str] = mapped_column(Text)
     description: Mapped[str | None] = mapped_column(Text)
     item_type: Mapped[CatalogItemType] = mapped_column(

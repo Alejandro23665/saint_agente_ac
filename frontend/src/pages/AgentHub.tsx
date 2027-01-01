@@ -1,197 +1,193 @@
-/**
- * Agente: /agente. Tres tarjetas: Personalidad (cómo se comporta), Contenido (lo que sabe:
- * PDF, texto e imágenes) y Catálogo (productos y servicios del cliente).
- */
+/** Centro de control del agente y marco de navegación de sus secciones. */
 import { useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import type { FormEvent } from "react";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
-import { useAuth } from "../auth/session";
-
+import { useRole } from "../auth/session";
+import { ApiError } from "../api/client";
+import { agentApi, makeAgentApi, type AgentCard } from "../api/agent";
+import { profileLink, useProfileApi, useProfileId } from "../api/profileScope";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { StatusPill } from "../components/Feedback";
 import { Icon } from "../components/Icon";
 import type { IconName } from "../components/Icon";
-import { useDashboard } from "../layout/dashboard";
+import { useDashboardRefresh } from "../layout/dashboard";
+import { useResource } from "../lib/useResource";
 
-const CARDS: { to: string; title: string; text: string; icon: IconName }[] = [
-  {
-    to: "/agente/personalidad",
-    title: "Personalidad",
-    text: "Cambia cómo habla y se comporta tu agente: nombre, tono e instrucciones.",
-    icon: "sliders",
-  },
-  {
-    to: "/agente/contenido",
-    title: "Contenido",
-    text: "Sube PDF, textos e imágenes para que el agente responda con la información de tu negocio.",
-    icon: "book",
-  },
-  {
-    to: "/agente/catalogo",
-    title: "Catálogo",
-    text: "Conecta la base de datos del cliente, sube su catálogo en PDF o créalo aquí.",
-    icon: "package",
-  },
-  {
-    to: "/agente/intenciones",
-    title: "Intenciones",
-    text: "Configura la clasificación de las conversaciones.",
-    icon: "chat",
-  },
+const CARDS: { to: string; title: string; icon: IconName }[] = [
+  { to: "/agente/personalidad", title: "Personalidad", icon: "sliders" },
+  { to: "/agente/contenido", title: "Conocimiento", icon: "book" },
+  { to: "/agente/catalogo", title: "Catálogo", icon: "package" },
+  { to: "/agente/intenciones", title: "Intenciones", icon: "chat" },
 ];
 
 export function AgentHub() {
-  const { agent, knowledge } = useDashboard();
-  const readyDocs = knowledge?.filter((k) => k.status === "ready").length ?? 0;
+  const { canEdit } = useRole();
+  const refreshDashboard = useDashboardRefresh();
+  const navigate = useNavigate();
+  const profiles = useResource(agentApi.list);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [change, setChange] = useState<{ profile: AgentCard; previous: AgentCard | undefined } | null>(null);
+  const active = profiles.data?.find((profile) => profile.is_active);
+
+  async function createProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newName.trim() || creating) return;
+    setCreating(true);
+    setCreateError("");
+    try {
+      const profile = await agentApi.create(newName.trim());
+      navigate(profileLink("/agente/personalidad", profile.id));
+    } catch (error) {
+      setCreateError(error instanceof ApiError ? error.message : "No se pudo crear el agente.");
+    } finally {
+      setCreating(false);
+    }
+  }
 
   return (
-    <main className="page">
-      <div className="page-head">
-        <h1>Agente</h1>
-        <p>Configura la identidad, el conocimiento y el catálogo que utiliza tu agente de IA.</p>
-      </div>
-      <div className="account-cards">
-        {CARDS.map((card) => {
-          let badge: JSX.Element | null = null;
-          if (card.to === "/agente/personalidad" && agent) {
-            badge = <StatusPill tone="ice">Versión {agent.version}</StatusPill>;
-          } else if (card.to === "/agente/contenido" && knowledge) {
-            badge = (
-              <StatusPill tone={readyDocs > 0 ? "success" : "muted"}>
-                {readyDocs > 0 ? `${readyDocs} listos` : "Sin documentos"}
-              </StatusPill>
-            );
-          } else if (card.to === "/agente/catalogo") {
-            badge = <StatusPill tone="muted">3 modos activos</StatusPill>;
-          }
+    <main className="page agent-hub">
+      <section className="agent-overview-hero">
+        <div className="agent-overview-copy">
+          <h1>Mi agente IA</h1>
+          <p>Prepara agentes para distintas tareas y elige quién atiende a tus clientes.</p>
+          {profiles.data && (
+            <p className="agent-current-status">
+              {active ? `${active.name} está atendiendo` : "La atención automática está pausada"}
+            </p>
+          )}
+        </div>
+      </section>
 
-          return (
-            <Link key={card.to} to={card.to} className="account-card">
-              <span className="account-card-icon" aria-hidden="true">
-                <Icon name={card.icon} size={22} />
-              </span>
-              <span className="account-card-text">
-                <span className="account-card-title-row">
-                  <strong>{card.title}</strong>
-                  {badge}
-                </span>
-                <small>{card.text}</small>
-              </span>
-              <Icon name="chevronRight" size={18} className="account-card-chevron" />
-            </Link>
-          );
-        })}
-      </div>
+      <section className="agent-roster-section" aria-labelledby="agent-roster-title">
+        <div className="agent-roster-heading">
+          <h2 id="agent-roster-title">Tus agentes</h2>
+          {canEdit && (
+            <button type="button" className="btn btn-primary"
+              onClick={() => { setCreateError(""); setCreateOpen(true); }}
+              aria-expanded={createOpen}>
+              <Icon name="plus" size={16} /> Crear agente
+            </button>
+          )}
+        </div>
+        {createOpen && (
+          <form className="agent-create-form" onSubmit={createProfile}>
+            <div>
+              <h3>Nuevo agente</h3>
+              <p>Empezará pausado y podrás configurarlo de inmediato.</p>
+              {createError && <p className="agent-roster-error" role="alert">{createError}</p>}
+            </div>
+            <label htmlFor="agent-new-name">Nombre del agente</label>
+            <input id="agent-new-name" autoFocus maxLength={80} value={newName}
+              onChange={(event) => setNewName(event.target.value)} placeholder="Ej. Juan" />
+            <div className="agent-create-actions">
+              <button type="button" className="btn btn-secondary" disabled={creating}
+                onClick={() => setCreateOpen(false)}>Cancelar</button>
+              <button type="submit" className="btn btn-primary" disabled={!newName.trim() || creating}>
+                {creating ? "Creando?" : "Crear y configurar"}
+              </button>
+            </div>
+          </form>
+        )}
+        {profiles.error && (
+          <p className="agent-roster-error" role="alert">
+            {profiles.error} <button type="button" className="agent-roster-retry"
+              onClick={() => void profiles.reload()}>Volver a cargar</button>
+          </p>
+        )}
+        {profiles.loading && <p role="status">Cargando agentes?</p>}
+        <div className="agent-roster-grid">
+          {profiles.data?.map((profile) => (
+            <article key={profile.id} className={`agent-profile-card${profile.is_active ? " is-active" : ""}`}>
+              <div className="agent-profile-head">
+                <span className="agent-profile-avatar"><Icon name="sparkles" size={20} /></span>
+                <StatusPill tone={profile.is_active ? "success" : "muted"}>
+                  {profile.is_active ? "En uso" : "Pausado"}
+                </StatusPill>
+              </div>
+              <strong className="agent-profile-name">{profile.name}</strong>
+              <div className="agent-profile-actions">
+                <Link className="btn btn-secondary btn-small" to={profileLink("/agente/personalidad", profile.id)}>
+                  {canEdit ? "Configurar" : "Ver perfil"}
+                </Link>
+                <Link className="btn btn-secondary btn-small"
+                  to={profileLink("/agente/personalidad?prueba=1", profile.id)}>Probar</Link>
+                {canEdit && (
+                  <button type="button" className="btn btn-secondary btn-small"
+                    onClick={() => setChange({ profile, previous: active })}>
+                    {profile.is_active ? "Pausar" : "Activar"}
+                  </button>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+      {change && (
+        <ConfirmDialog title={`${change.profile.is_active ? "Pausar" : "Activar"} a ${change.profile.name}`}
+          confirmLabel={change.profile.is_active ? "Pausar agente" : "Activar agente"}
+          onClose={() => setChange(null)}
+          onConfirm={async () => {
+            try {
+              if (change.profile.is_active) await agentApi.pause(change.profile.id);
+              else await agentApi.activate(change.profile.id, change.previous?.id ?? null);
+            } finally {
+              await profiles.reload();
+              refreshDashboard(["agent", "knowledge"]);
+            }
+          }}>
+          {change.profile.is_active
+            ? "Se detendrán las respuestas automáticas y el catálogo público seguirá disponible."
+            : `${change.profile.name} atenderá los canales conectados.${change.previous ? ` ${change.previous.name} quedará pausado.` : ""} El enlace público del negocio mostrará el catálogo de ${change.profile.name}.`}
+        </ConfirmDialog>
+      )}
     </main>
   );
 }
 
-/** Marco de las pantallas internas: enlace para volver y navegación rápida entre secciones. */
-export function AgentFrame() {
-  const inside = useLocation().pathname.replace(/\/$/, "") !== "/agente";
+function AgentWorkspace({ profileId }: { profileId: string | null }) {
+  const scopedApi = useProfileApi(makeAgentApi);
+  const profile = useResource(scopedApi.get);
+  const location = useLocation();
+  if (!profileId && profile.data?.id) {
+    return <Navigate replace to={profileLink(location.pathname + location.search, profile.data.id)} />;
+  }
   return (
     <>
-      {inside && (
-        <div className="account-back subnav-bar">
-          <Link to="/agente" className="link-button back-link">
-            ← Agente
-          </Link>
-          <nav className="subnav-pills" aria-label="Secciones del agente">
-            {CARDS.map((c) => (
-              <NavLink key={c.to} to={c.to} className={({ isActive }) => (isActive ? "subnav-pill active" : "subnav-pill")}>
-                <Icon name={c.icon} size={15} />
-                {c.title}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
-      )}
-      <Outlet />
+      <div className="account-back subnav-bar agent-subnav">
+        <Link to="/agente" className="link-button back-link"><Icon name="arrowLeft" size={15} /> Tus agentes</Link>
+        {profile.data && (
+          <div className="agent-workspace-identity">
+            <strong>{profile.data.name}</strong>
+            <StatusPill tone={profile.data.is_active ? "success" : "muted"}>
+              {profile.data.is_active ? "En uso" : "Pausado"}
+            </StatusPill>
+          </div>
+        )}
+        <nav className="subnav-pills" aria-label="Secciones del agente">
+          {CARDS.map((card) => (
+            <NavLink key={card.to} to={profileLink(card.to, profileId)}
+              className={({ isActive }) => isActive ? "subnav-pill active" : "subnav-pill"}>
+              <Icon name={card.icon} size={15} /> {card.title}
+            </NavLink>
+          ))}
+        </nav>
+      </div>
+      {(profile.loading || profile.error)
+        ? <p className="page" role={profile.error ? "alert" : "status"}>{profile.error || "Cargando perfil…"}</p>
+        : <Outlet />}
     </>
   );
 }
 
-const MODES: { icon: IconName; title: string; text: string; action?: { to: string; label: string } }[] = [
-  {
-    icon: "fileText",
-    title: "Catálogo en PDF",
-    text: "Sube el catálogo completo del cliente en PDF. Se lee, se parte en fragmentos y el agente lo consulta para responder sobre productos y precios.",
-    action: { to: "/agente/contenido", label: "Subir el PDF" },
-  },
-  {
-    icon: "database",
-    title: "Base de datos del cliente",
-    text: "Conecta (solo lectura) la base de datos o el sistema del cliente para que el agente consulte productos, precios y existencias en vivo.",
-    action: { to: "/agente/catalogo/fuentes", label: "Conectar base de datos" },
-  },
-  {
-    icon: "edit",
-    title: "Crear el catálogo",
-    text: "Para quien no tiene catálogo: crea y edita aquí los productos o servicios, con precio, existencias y descripción.",
-    action: { to: "/agente/catalogo/crear", label: "Crear con chat" },
-  },
-];
-
-export function AgentCatalog() {
-  const { session } = useAuth();
-  const [copied, setCopied] = useState(false);
-  const slug = session?.active_tenant?.slug;
-  const publicUrl = slug ? `${window.location.origin}/c/${slug}` : "";
-
-  const copyLink = async () => {
-    if (!publicUrl) return;
-    try {
-      await navigator.clipboard.writeText(publicUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setCopied(false);
-    }
-  };
-
-  return (
-    <main className="page">
-      <div className="page-head">
-        <h1>Catálogo</h1>
-        <p>Cada cliente es distinto: elige la forma que le sirva para que el agente conozca sus productos y servicios.</p>
-      </div>
-      {slug && (
-        <section className="card" style={{ marginBottom: "1rem", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
-          <div>
-            <strong>Catálogo web público compartible</strong>
-            <p className="muted" style={{ margin: "0.2rem 0 0" }}>
-              Comparte este enlace en tu bio de Instagram o WhatsApp: <code>{publicUrl}</code>
-            </p>
-          </div>
-          <div className="row" style={{ gap: "0.5rem" }}>
-            <button type="button" className="btn btn-secondary btn-small" onClick={() => void copyLink()}>
-              {copied ? "Enlace copiado" : "Copiar enlace"}
-            </button>
-            <a href={`/c/${slug}`} target="_blank" rel="noreferrer" className="btn btn-primary btn-small">
-              Ver catálogo público
-            </a>
-          </div>
-        </section>
-      )}
-      <div className="catalog-modes">
-        {MODES.map((mode) => (
-          <section key={mode.title} className="card catalog-mode" aria-label={mode.title}>
-            <div className="catalog-mode-head">
-              <span className="account-card-icon" aria-hidden="true">
-                <Icon name={mode.icon} size={22} />
-              </span>
-              {!mode.action && <span className="pill pill-muted">Próximamente</span>}
-            </div>
-            <h2>{mode.title}</h2>
-            <p className="muted">{mode.text}</p>
-            {mode.action && (
-              <Link to={mode.action.to} className="btn btn-primary btn-small">
-                <Icon name="upload" size={16} />
-                {mode.action.label}
-              </Link>
-            )}
-          </section>
-        ))}
-      </div>
-    </main>
-  );
+export function AgentFrame() {
+  const location = useLocation();
+  const profileId = useProfileId();
+  if (location.pathname.replace(/\/$/, "") === "/agente") return <Outlet />;
+  return <AgentWorkspace key={profileId ?? "default"} profileId={profileId} />;
 }
+
+export { AgentCatalog } from "./AgentCatalog";

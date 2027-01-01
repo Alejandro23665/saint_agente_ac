@@ -477,7 +477,7 @@ async def run_evaluation(
     """Ejecuta pruebas individuales o por lotes sin enviar mensajes ni tocar clientes reales."""
     require_manager(member)
     tenant = await session.get(Tenant, member.tenant_id)
-    agent = await agents.ensure_default_agent(session, member.tenant_id)
+    agent = await agents.ensure_active_agent(session, member.tenant_id)
 
     # Resolver la versión objetivo del agente (actual o histórica).
     target_version = body.agent_version or agent.current_version
@@ -540,7 +540,7 @@ async def run_evaluation(
     catalog_items = list(
         await session.scalars(
             select(CatalogItem)
-            .where(CatalogItem.tenant_id == member.tenant_id)
+            .where(CatalogItem.tenant_id == member.tenant_id, CatalogItem.agent_id == agent.id)
             .order_by(CatalogItem.is_active.desc(), CatalogItem.name.asc())
             .limit(120)
         )
@@ -604,7 +604,11 @@ async def run_evaluation(
         if embedder is not None and last_user:
             try:
                 chunks = await knowledge.retrieve(
-                    member.tenant_id, last_user, embedder=embedder, factory=factory
+                    member.tenant_id,
+                    last_user,
+                    embedder=embedder,
+                    agent_id=agent.id,
+                    factory=factory,
                 )
             except Exception:  # noqa: BLE001
                 chunks = []

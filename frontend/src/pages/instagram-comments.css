@@ -30,9 +30,12 @@
   padding: 7px 10px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background-color: var(--surface);
   color: var(--text);
   font-size: 0.88rem;
+}
+.igc-filters select {
+  padding-right: 34px;
 }
 
 .igc-list {

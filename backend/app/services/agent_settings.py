@@ -13,20 +13,25 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.session import SessionFactory, tenant_session
 from app.models import Agent, AgentVersion, Tenant, User
+from app.models.enums import AgentKind
 from app.services import audit, hours
 from app.services.agents import (
     AGENT_TONES,
+    DEFAULT_HANDOFF_INSTRUCTIONS,
+    DEFAULT_MODEL,
     DEFAULT_PROMPT,
+    DEFAULT_RULES,
     DEFAULT_TONE,
-    ensure_default_agent,
     handoff_instructions_of,
+    resolve_profile,
 )
 from app.services.members import (
+    ConflictError,
     InvalidInputError,
     Member,
     NotFoundError,
@@ -132,8 +137,118 @@ async def _ensure_first_version(session: AsyncSession, agent: Agent) -> None:
 
 async def get_agent(member: Member, *, factory: Factory = SessionFactory) -> AgentInfo:
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-        agent = await ensure_default_agent(session, member.tenant_id)
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
         await session.refresh(agent)
+        return _info(agent)
+
+
+async def list_agents(member: Member, *, factory: Factory = SessionFactory) -> list[AgentInfo]:
+    async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        await resolve_profile(session, member.tenant_id, None)
+        rows = await session.scalars(
+            select(Agent)
+            .where(Agent.tenant_id == member.tenant_id)
+            .order_by(Agent.is_active.desc(), Agent.created_at.asc())
+        )
+        return [_info(agent) for agent in rows]
+
+
+async def create_agent(
+    member: Member,
+    name: str,
+    *,
+    factory: Factory = SessionFactory,
+) -> AgentInfo:
+    _require_edit(member)
+    name = " ".join(name.split())
+    if not name or len(name) > NAME_MAX:
+        raise InvalidInputError(f"El nombre debe tener entre 1 y {NAME_MAX} caracteres")
+    async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        await resolve_profile(session, member.tenant_id, None)
+        tenant = await session.get_one(Tenant, member.tenant_id)
+        agent = Agent(
+            tenant_id=member.tenant_id,
+            key=f"custom-{uuid.uuid4().hex}",
+            name=name,
+            kind=AgentKind.SPECIALIST,
+            system_prompt=DEFAULT_PROMPT.format(business=tenant.name),
+            tone=DEFAULT_TONE,
+            use_emojis=False,
+            rules=DEFAULT_RULES.strip(),
+            handoff_rules={"instructions": DEFAULT_HANDOFF_INSTRUCTIONS.strip()},
+            model=DEFAULT_MODEL,
+            is_active=False,
+            current_version=1,
+        )
+        session.add(agent)
+        await session.flush()
+        await _snapshot(session, agent, member.user_id)
+        audit.record(
+            session,
+            tenant_id=member.tenant_id,
+            actor_user_id=member.user_id,
+            action="agent.create",
+            entity_type="agent",
+            entity_id=agent.id,
+            diff={"name": name},
+        )
+        await session.flush()
+        return _info(agent)
+
+
+async def set_agent_state(
+    member: Member,
+    agent_id: uuid.UUID,
+    *,
+    active: bool,
+    check_current: bool = False,
+    expected_active_id: uuid.UUID | None = None,
+    ip: str | None = None,
+    factory: Factory = SessionFactory,
+) -> AgentInfo:
+    _require_edit(member)
+    async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        current = await resolve_profile(session, member.tenant_id, None)
+        tenant = await session.get_one(Tenant, member.tenant_id)
+        current_active_id = current.id if current.is_active else None
+        if check_current and current_active_id != expected_active_id:
+            raise ConflictError("El agente activo cambi?. Cierra este aviso y revisa los perfiles.")
+        agent = await session.scalar(
+            select(Agent)
+            .where(Agent.id == agent_id, Agent.tenant_id == member.tenant_id)
+            .with_for_update()
+        )
+        if agent is None:
+            raise NotFoundError("Ese agente no existe")
+        previous = tenant.active_agent_id
+        if active and (previous != agent.id or not agent.is_active):
+            await session.execute(
+                update(Agent).where(Agent.tenant_id == member.tenant_id).values(is_active=False)
+            )
+            agent.is_active = True
+            tenant.active_agent_id = agent.id
+            audit.record(
+                session,
+                tenant_id=member.tenant_id,
+                actor_user_id=member.user_id,
+                action="agent.activate",
+                entity_type="agent",
+                entity_id=agent.id,
+                diff={"previous_agent_id": str(previous) if previous else None},
+                ip=ip,
+            )
+        elif not active and previous == agent.id and agent.is_active:
+            agent.is_active = False
+            audit.record(
+                session,
+                tenant_id=member.tenant_id,
+                actor_user_id=member.user_id,
+                action="agent.pause",
+                entity_type="agent",
+                entity_id=agent.id,
+                ip=ip,
+            )
+        await session.flush()
         return _info(agent)
 
 
@@ -177,7 +292,7 @@ async def update_agent(
             )
 
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-        agent = await ensure_default_agent(session, member.tenant_id)
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
         agent = await session.get_one(Agent, agent.id, with_for_update=True)
         if name is not None and name != agent.name:
             audit.record(
@@ -264,7 +379,7 @@ async def _set_personality(
 async def list_versions(member: Member, *, factory: Factory = SessionFactory) -> list[VersionInfo]:
     """El historial de personalidad e instrucciones, la más nueva primero."""
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-        agent = await ensure_default_agent(session, member.tenant_id)
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
         await _ensure_first_version(session, agent)
         rows = await session.execute(
             select(
@@ -303,7 +418,7 @@ async def restore_version(
     """Vuelve a la personalidad e instrucciones de una versión anterior (como versión nueva)."""
     _require_edit(member)
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-        agent = await ensure_default_agent(session, member.tenant_id)
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
         agent = await session.get_one(Agent, agent.id, with_for_update=True)
         await _ensure_first_version(session, agent)
         old = await session.scalar(

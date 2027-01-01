@@ -1,37 +1,25 @@
-import { knowledgeApi } from "../api/knowledge";
+import { makeKnowledgeApi } from "../api/knowledge";
+import { useProfileApi } from "../api/profileScope";
 import type { KnowledgeSource } from "../api/types";
 import { sizeLine } from "../lib/knowledge";
 import { KNOWLEDGE_STATUS, statusOf } from "../lib/status";
 import { useResource } from "../lib/useResource";
 import { Alert } from "./Alert";
-import { Button } from "./Button";
 import { Spinner, StatusPill } from "./Feedback";
-import { Modal } from "./Modal";
+import { SalesContextPanel } from "./SalesContextPanel";
 
 /** Los fragmentos de un documento, tal como los verá el agente al buscar. */
 export function KnowledgeDetail({ source, onClose }: { source: KnowledgeSource; onClose: () => void }) {
+  const knowledgeApi = useProfileApi(makeKnowledgeApi);
   const detail = useResource(() => knowledgeApi.get(source.id), [source.id]);
   const status = statusOf(KNOWLEDGE_STATUS, source.status);
 
   return (
-    <Modal
-      title={source.title}
-      wide
-      onClose={onClose}
-      footer={
-        <Button variant="secondary" onClick={onClose}>
-          Cerrar
-        </Button>
-      }
-    >
+    <SalesContextPanel title={source.title} icon="book" onClose={onClose} focusOnOpen>
       <div className="row">
         <StatusPill tone={status.tone}>{status.label}</StatusPill>
         <span className="muted">{sizeLine(source)}</span>
       </div>
-      <p className="muted">
-        El texto se parte en fragmentos de unos 500 tokens (más o menos 350 palabras). Cuando el agente use el conocimiento, buscará entre
-        ellos el que más se parezca a la pregunta del cliente.
-      </p>
       {detail.error && (
         <Alert kind="error" title="No pudimos cargar los fragmentos">
           {detail.error}
@@ -56,6 +44,6 @@ export function KnowledgeDetail({ source, onClose }: { source: KnowledgeSource; 
           {detail.data && detail.data.chunks.length === 0 && <li className="muted">Este documento no tiene fragmentos.</li>}
         </ol>
       )}
-    </Modal>
+    </SalesContextPanel>
   );
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
@@ -16,16 +16,17 @@ import type {
 import { useRole } from "../auth/session";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
+import { Icon } from "../components/Icon";
 import { Spinner, StatusPill } from "../components/Feedback";
 import { SelectField, TextField } from "../components/Field";
 import { Modal } from "../components/Modal";
 import { OpportunityCreateModal } from "../components/OpportunityModal";
+import { SalesContextPanel } from "../components/SalesContextPanel";
 import { useDashboard } from "../layout/dashboard";
 import { dateTime } from "../lib/format";
 import { errorText, useResource } from "../lib/useResource";
 import "./pipelines.css";
-
-const GUIDE_DISMISSED_KEY = "saint.pipelines.guide_dismissed";
+import "./sales-workspace.css";
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
   created: "Oportunidad creada",
@@ -70,14 +71,6 @@ function summarizeMoney(items: SalesOpportunity[]): string | null {
     .join(" · ");
 }
 
-function readGuideDismissed(): boolean {
-  try {
-    return localStorage.getItem(GUIDE_DISMISSED_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
 export function Pipelines() {
   const { canEdit } = useRole();
   const { members } = useDashboard();
@@ -89,14 +82,17 @@ export function Pipelines() {
     q: "",
   });
   const [showFilters, setShowFilters] = useState(false);
-  const [guideDismissed, setGuideDismissed] = useState<boolean>(readGuideDismissed);
+  const [guideDismissed, setGuideDismissed] = useState(true);
   const [creatingPipeline, setCreatingPipeline] = useState(false);
   const [creatingTemplate, setCreatingTemplate] = useState<string | null>(null);
-  const [creatingOpp, setCreatingOpp] = useState(false);
+  const [creatingOpp, setCreatingOpp] = useState<string | null>(null);
   const [managingStages, setManagingStages] = useState(false);
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ id: string; pipelineId: string } | null>(null);
+  const [showEmptyGuide, setShowEmptyGuide] = useState(true);
+  const selectionTrigger = useRef<HTMLButtonElement | null>(null);
   const [closingOpp, setClosingOpp] = useState<{ opp: SalesOpportunity; status: "won" | "lost" } | null>(null);
   const [closeReason, setCloseReason] = useState("");
+  const [asList, setAsList] = useState(false);
   const [draggingOppId, setDraggingOppId] = useState<string | null>(null);
   const [dropStageId, setDropStageId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -121,18 +117,16 @@ export function Pipelines() {
   );
 
   const visibleOpps = opportunities.data ?? [];
+  const detailId = selection?.pipelineId === activePipeline?.id ? selection?.id : undefined;
+  const detailRevision = visibleOpps.find((opp) => opp.id === detailId)?.updated_at;
+  const showGuide = showEmptyGuide && !detailId && visibleOpps.length === 0;
   const totalValueLabel = useMemo(() => summarizeMoney(visibleOpps), [visibleOpps]);
   const extraFiltersCount =
     (filters.owner_user_id ? 1 : 0) + (filters.origin ? 1 : 0) + (filters.q.trim() ? 1 : 0);
 
-  function toggleGuide(dismiss: boolean) {
-    setGuideDismissed(dismiss);
-    try {
-      if (dismiss) localStorage.setItem(GUIDE_DISMISSED_KEY, "1");
-      else localStorage.removeItem(GUIDE_DISMISSED_KEY);
-    } catch {
-      /* ignore storage errors */
-    }
+  function closeDetail() {
+    setSelection(null);
+    selectionTrigger.current?.focus();
   }
 
   async function createFromTemplate(template: { name: string; description: string }) {
@@ -210,18 +204,18 @@ export function Pipelines() {
   }
 
   return (
-    <main className="page pipe-page">
-      <header className="page-head pipe-head">
-        <div>
-          <h1>Embudos de ventas</h1>
-          <p>
-            Tu pizarra de ventas en curso: cada tarjeta es un cliente interesado que mueves de
-            izquierda a derecha hasta cerrar la venta.
-          </p>
+    <main className="page pipe-page sales-workspace">
+      <header className="sales-heading pipe-head">
+        <div className="sales-heading-title">
+          <span className="sales-heading-icon"><Icon name="layers" size={23} /></span>
+          <div>
+            <h1>Embudos de ventas</h1>
+            <p>{activePipeline ? activePipeline.name : "Organiza tus oportunidades por etapa."}</p>
+          </div>
         </div>
         <div className="pipe-actions">
           {activePipeline && guideDismissed && (
-            <Button variant="ghost" small onClick={() => toggleGuide(false)}>
+            <Button variant="ghost" small onClick={() => setGuideDismissed(false)}>
               ¿Cómo funciona?
             </Button>
           )}
@@ -236,11 +230,31 @@ export function Pipelines() {
             </Button>
           )}
           {activePipeline && (
-            <Button icon="plus" onClick={() => setCreatingOpp(true)}>
+            <Button icon="plus" onClick={() => setCreatingOpp("")}>
               Nueva oportunidad
             </Button>
           )}
         </div>
+        {activePipeline && (
+          <section className="pipe-summary" aria-label="Resumen del embudo">
+            <div className="pipe-stat">
+              <small className="muted">
+                {filters.status === "open"
+                  ? "Ventas en curso"
+                  : filters.status === "won"
+                    ? "Ventas ganadas"
+                    : filters.status === "lost"
+                      ? "Ventas perdidas"
+                      : "Total mostradas"}
+              </small>
+              <strong>{visibleOpps.length}</strong>
+            </div>
+            <div className="pipe-stat">
+              <small className="muted">Valor estimado</small>
+              <strong>{totalValueLabel ?? "Sin monto"}</strong>
+            </div>
+          </section>
+        )}
       </header>
 
       {error && <Alert kind="error" title="Error en embudos">{error}</Alert>}
@@ -255,7 +269,7 @@ export function Pipelines() {
                 los clientes que quieren comprar para ver en qué paso va cada venta.
               </p>
             </div>
-            <Button small variant="ghost" onClick={() => toggleGuide(true)}>
+            <Button small variant="ghost" onClick={() => setGuideDismissed(true)}>
               Ocultar ayuda
             </Button>
           </div>
@@ -295,32 +309,7 @@ export function Pipelines() {
       )}
 
       {activePipeline && (
-        <section className="pipe-summary" aria-label="Resumen del embudo">
-          <div className="card pipe-stat">
-            <small className="muted">
-              {filters.status === "open"
-                ? "Ventas en curso"
-                : filters.status === "won"
-                  ? "Ventas ganadas"
-                  : filters.status === "lost"
-                    ? "Ventas perdidas"
-                    : "Total mostradas"}
-            </small>
-            <strong>{visibleOpps.length}</strong>
-          </div>
-          <div className="card pipe-stat">
-            <small className="muted">Dinero estimado en tablero</small>
-            <strong>{totalValueLabel ?? "Sin monto"}</strong>
-          </div>
-          <div className="card pipe-stat">
-            <small className="muted">Pasos configurados</small>
-            <strong>{activePipeline.stages.length} etapas</strong>
-          </div>
-        </section>
-      )}
-
-      {activePipeline && (
-        <section className="card pipe-toolbar">
+        <section className="pipe-toolbar pipe-board-toolbar">
           <SelectField
             label="Embudo"
             value={activePipeline.id}
@@ -358,6 +347,10 @@ export function Pipelines() {
                 ? `Más filtros (${extraFiltersCount})`
                 : "Más filtros"}
           </Button>
+          <div className="pipe-view-switch" role="group" aria-label="Vista de oportunidades">
+            <Button small variant={asList ? "ghost" : "secondary"} aria-pressed={!asList} onClick={() => setAsList(false)}>Tablero</Button>
+            <Button small variant={asList ? "secondary" : "ghost"} aria-pressed={asList} onClick={() => setAsList(true)}>Lista</Button>
+          </div>
           {showFilters && (
             <>
               <SelectField
@@ -479,12 +472,18 @@ export function Pipelines() {
         </section>
       )}
 
-      {activePipeline && (
-        <section className="pipe-board" aria-label={`Tablero del embudo ${activePipeline.name}`}>
-          {activePipeline.stages.map((stage, stageIndex) => {
+      {activePipeline && opportunities.loading && <Spinner label="Cargando oportunidades" />}
+      {activePipeline && opportunities.error && (
+        <Alert kind="error" title="No se pudieron cargar las oportunidades">
+          {opportunities.error} <Button variant="secondary" small onClick={() => void opportunities.reload()}>Reintentar</Button>
+        </Alert>
+      )}
+      {activePipeline && !opportunities.loading && !opportunities.error && (
+        <div className={`sales-split${detailId || showGuide ? " has-context" : ""}`}>
+        <section className={asList ? "pipe-board pipe-flat" : "pipe-board"} tabIndex={asList ? undefined : 0} aria-label={`Etapas del embudo ${activePipeline.name}`}>
+          {activePipeline.stages.map((stage) => {
             const stageOpps = visibleOpps.filter((o) => o.stage_id === stage.id);
             const stageValue = summarizeMoney(stageOpps);
-            const nextStage = activePipeline.stages[stageIndex + 1] ?? null;
             const isDropTarget = dropStageId === stage.id;
 
             return (
@@ -506,7 +505,7 @@ export function Pipelines() {
               >
                 <header className="pipe-col-head">
                   <div className="pipe-col-title">
-                    <span className="pipe-col-index">{stageIndex + 1}</span>
+                    <span className="pipe-stage-dot" aria-hidden="true" />
                     <div>
                       <strong>{stage.name}</strong>
                       <small className="muted pipe-col-value">
@@ -519,11 +518,16 @@ export function Pipelines() {
 
                 {stageOpps.length === 0 ? (
                   <div className="pipe-col-empty">
-                    <small className="muted">
-                      {draggingOppId
-                        ? "Suelta aquí para mover a esta etapa"
-                        : "Sin ventas en esta etapa"}
-                    </small>
+                    {draggingOppId ? (
+                      <small>Suelta para mover a esta etapa</small>
+                    ) : (
+                      <>
+                        <small>Sin oportunidades en esta vista</small>
+                        <Button small variant="ghost" icon="plus" onClick={() => setCreatingOpp(stage.id)}>
+                          Añadir oportunidad
+                        </Button>
+                      </>
+                    )}
                   </div>
                 ) : (
                   <ul className="pipe-cards">
@@ -534,7 +538,8 @@ export function Pipelines() {
                         <li
                           key={opp.id}
                           className={`pipe-card${isDragging ? " pipe-card-dragging" : ""}`}
-                          draggable={opp.status === "open"}
+                          data-selected={detailId === opp.id || undefined}
+                          draggable={!asList && opp.status === "open"}
                           onDragStart={() => setDraggingOppId(opp.id)}
                           onDragEnd={() => {
                             setDraggingOppId(null);
@@ -545,7 +550,11 @@ export function Pipelines() {
                             <button
                               type="button"
                               className="link-button pipe-card-title"
-                              onClick={() => setDetailId(opp.id)}
+                              aria-expanded={detailId === opp.id}
+                              onClick={(event) => {
+                                selectionTrigger.current = event.currentTarget;
+                                setSelection({ id: opp.id, pipelineId: activePipeline.id });
+                              }}
                             >
                               {opp.title}
                             </button>
@@ -569,20 +578,12 @@ export function Pipelines() {
                               </Link>
                               {opp.interest_item ? ` · ${opp.interest_item}` : ""}
                             </small>
-                            {opp.conversation_id && (
-                              <Link
-                                to={`/bandeja/${opp.conversation_id}`}
-                                className="pipe-chat-link"
-                              >
-                                Ver chat
-                              </Link>
-                            )}
                           </div>
 
                           <div className="pipe-card-meta">
                             <strong className="pipe-card-amount">
                               {opp.estimated_value != null
-                                ? `${opp.currency} ${opp.estimated_value}`
+                                ? summarizeMoney([opp])
                                 : "Sin monto"}
                             </strong>
                             <small className="muted">
@@ -591,53 +592,13 @@ export function Pipelines() {
                             </small>
                           </div>
 
-                          {opp.status === "open" && (
-                            <div className="pipe-card-controls">
-                              {nextStage && (
-                                <Button
-                                  small
-                                  variant="secondary"
-                                  disabled={busyId === opp.id}
-                                  onClick={() => void moveStage(opp, nextStage.id)}
-                                >
-                                  Avanzar a {nextStage.name} →
-                                </Button>
-                              )}
-                              <SelectField
-                                label="Mover etapa"
-                                value={opp.stage_id}
-                                disabled={busyId === opp.id}
-                                onChange={(e) => void moveStage(opp, e.target.value)}
-                              >
-                                {activePipeline.stages.map((s) => (
-                                  <option key={s.id} value={s.id}>{s.name}</option>
-                                ))}
-                              </SelectField>
-                              <div className="pipe-card-close-row">
-                                <Button
-                                  small
-                                  variant="secondary"
-                                  onClick={() => {
-                                    setClosingOpp({ opp, status: "won" });
-                                    setCloseReason("");
-                                  }}
-                                >
-                                  Ganada
-                                </Button>
-                                <Button
-                                  small
-                                  variant="ghost"
-                                  className="danger-text"
-                                  onClick={() => {
-                                    setClosingOpp({ opp, status: "lost" });
-                                    setCloseReason("");
-                                  }}
-                                >
-                                  Perdida
-                                </Button>
-                              </div>
-                            </div>
+                          {opp.expected_close_date && opp.status === "open" && (
+                            <small className="muted">Cierre previsto · <time dateTime={opp.expected_close_date}>
+                              {new Intl.DateTimeFormat("es", { day: "numeric", month: "short", timeZone: "UTC" })
+                                .format(new Date(opp.expected_close_date))}
+                            </time></small>
                           )}
+
                         </li>
                       );
                     })}
@@ -647,6 +608,37 @@ export function Pipelines() {
             );
           })}
         </section>
+          {detailId && (
+            <OpportunityContext
+              key={detailId}
+              id={detailId}
+              revision={detailRevision}
+              stages={activePipeline.stages}
+              busy={busyId === detailId}
+              onMove={moveStage}
+              onClose={closeDetail}
+              onResolve={(opp, status) => {
+                setCloseReason("");
+                setClosingOpp({ opp, status });
+              }}
+            />
+          )}
+          {showGuide && (
+            <SalesContextPanel title="Empieza a dar seguimiento" icon="layers" onClose={() => setShowEmptyGuide(false)}>
+              {extraFiltersCount || filters.status !== "open" ? (
+                <>
+                  <p>No hay oportunidades que coincidan con esta vista.</p>
+                  <Button variant="secondary" onClick={() => setFilters({ status: "open", owner_user_id: "", origin: "", q: "" })}>Restablecer filtros</Button>
+                </>
+              ) : (
+                <>
+                  <p>Abre una oportunidad desde el tablero para consultar su actividad, moverla de etapa o retomar el chat.</p>
+                  <Button variant="secondary" onClick={() => setCreatingOpp("")}>Nueva oportunidad</Button>
+                </>
+              )}
+            </SalesContextPanel>
+          )}
+        </div>
       )}
 
       {creatingPipeline && (
@@ -660,13 +652,15 @@ export function Pipelines() {
         />
       )}
 
-      {creatingOpp && activePipeline && (
+      {creatingOpp !== null && activePipeline && (
         <OpportunityCreateModal
           pipelines={list}
           defaultPipelineId={activePipeline.id}
-          onClose={() => setCreatingOpp(false)}
-          onSaved={() => {
-            setCreatingOpp(false);
+          defaultStageId={creatingOpp || undefined}
+          onClose={() => setCreatingOpp(null)}
+          onSaved={(created) => {
+            setCreatingOpp(null);
+            setSelection({ id: created.id, pipelineId: created.pipeline_id });
             void opportunities.reload();
           }}
         />
@@ -677,13 +671,6 @@ export function Pipelines() {
           pipeline={activePipeline}
           onClose={() => setManagingStages(false)}
           onChanged={() => void pipelines.reload()}
-        />
-      )}
-
-      {detailId && (
-        <OpportunityDetailModal
-          id={detailId}
-          onClose={() => setDetailId(null)}
         />
       )}
 
@@ -873,35 +860,79 @@ function StagesModal({
   );
 }
 
-function OpportunityDetailModal({ id, onClose }: { id: string; onClose: () => void }) {
-  const detail = useResource(() => pipelinesApi.getOpportunity(id), [id]);
+function OpportunityContext({ id, revision, stages, busy, onMove, onClose, onResolve }: {
+  id: string;
+  revision?: string;
+  stages: SalesPipeline["stages"];
+  busy: boolean;
+  onMove: (opp: SalesOpportunity, stageId: string) => Promise<void>;
+  onClose: () => void;
+  onResolve: (opp: OpportunityDetail, status: "won" | "lost") => void;
+}) {
+  const detail = useResource(() => pipelinesApi.getOpportunity(id), [id, revision]);
   const opp: OpportunityDetail | null = detail.data;
+  const stage = stages.find((item) => item.id === opp?.stage_id);
+  const events = opp?.events ?? [];
+
   return (
-    <Modal title={opp ? opp.title : "Detalle de oportunidad"} wide onClose={onClose}>
+    <SalesContextPanel title={opp?.title ?? "Detalle de oportunidad"} icon="layers" onClose={onClose} focusOnOpen>
       {detail.loading && <Spinner label="Cargando oportunidad" />}
-      {detail.error && <Alert kind="error" title="Error">{detail.error}</Alert>}
+      {detail.error && <Alert kind="error" title="No se pudo cargar el detalle">
+        {detail.error} <Button small variant="secondary" onClick={() => void detail.reload()}>Reintentar</Button>
+      </Alert>}
       {opp && (
-        <div className="pipe-form">
-          <div className="pipe-grid">
-            <div><small className="muted">Estado</small><p>{OPPORTUNITY_STATUS_LABELS[opp.status]}</p></div>
-            <div><small className="muted">Valor estimado</small><p>{opp.estimated_value != null ? `${opp.currency} ${opp.estimated_value}` : "—"}</p></div>
-            <div><small className="muted">Origen</small><p>{OPPORTUNITY_ORIGIN_LABELS[opp.origin]}</p></div>
-            <div><small className="muted">Motivo de cierre</small><p>{opp.close_reason || "—"}</p></div>
+        <>
+          <div className="sales-context-value">
+            <strong>{summarizeMoney([opp]) ?? "Sin monto"}</strong>
+            <StatusPill tone={opp.status === "won" ? "success" : opp.status === "lost" ? "danger" : "ice"}>
+              {OPPORTUNITY_STATUS_LABELS[opp.status]}
+            </StatusPill>
           </div>
-          <h3>Historial de cambios</h3>
-          <ul className="pipe-cards">
-            {opp.events.map((ev) => (
-              <li key={ev.id} className="pipe-card">
-                <strong>{EVENT_TYPE_LABELS[ev.event_type] ?? ev.event_type}</strong>
-                {ev.note && <p>{ev.note}</p>}
-                <small className="muted">
-                  {dateTime(ev.created_at)} · origen: {EVENT_SOURCE_LABELS[ev.source] ?? ev.source}
-                </small>
-              </li>
-            ))}
-          </ul>
-        </div>
+          <dl className="sales-context-facts">
+            <div><dt>Cliente</dt><dd><Link to={`/clientes/${opp.contact_id}`}>{opp.contact_name || opp.contact_phone || "Ver ficha"}</Link></dd></div>
+            {stage && <div><dt>Etapa</dt><dd>{stage.name}</dd></div>}
+            {opp.interest_item && <div><dt>Interés</dt><dd>{opp.interest_item}</dd></div>}
+            <div><dt>Origen</dt><dd>{OPPORTUNITY_ORIGIN_LABELS[opp.origin]}</dd></div>
+            {opp.close_reason && <div><dt>Motivo de cierre</dt><dd>{opp.close_reason}</dd></div>}
+          </dl>
+          <div className="sales-context-actions">
+            {opp.conversation_id && (
+              <Link to={`/bandeja/${opp.conversation_id}`} className="btn btn-primary">
+                <Icon name="chat" size={17} /> Abrir conversación
+              </Link>
+            )}
+            {opp.status === "open" && stage && stages.length > 1 && (
+              <SelectField label="Mover a etapa" value={opp.stage_id} disabled={busy || detail.loading}
+                onChange={(event) => void onMove(opp, event.target.value)}>
+                {stages.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </SelectField>
+            )}
+          </div>
+          <section className="sales-context-history" aria-label="Actividad de la oportunidad">
+            <h3>Actividad reciente</h3>
+            {events.length === 0 ? <p>Todavía no hay actividad registrada.</p> : (
+              <ol>
+                {[...events].sort((a, b) => b.created_at.localeCompare(a.created_at)).map((event) => (
+                  <li key={event.id}>
+                    <Icon name="clock" size={15} />
+                    <div>
+                      <strong>{EVENT_TYPE_LABELS[event.event_type] ?? event.event_type}</strong>
+                      {event.note && <p>{event.note}</p>}
+                      <small>{dateTime(event.created_at)} ? {EVENT_SOURCE_LABELS[event.source] ?? event.source}</small>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+          {opp.status === "open" && (
+            <div className="sales-actions">
+              <Button variant="secondary" small disabled={busy || detail.loading} onClick={() => onResolve(opp, "won")}>Marcar ganada</Button>
+              <Button variant="ghost" small disabled={busy || detail.loading} onClick={() => onResolve(opp, "lost")}>Marcar perdida</Button>
+            </div>
+          )}
+        </>
       )}
-    </Modal>
+    </SalesContextPanel>
   );
 }

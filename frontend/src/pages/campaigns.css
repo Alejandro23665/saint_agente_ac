@@ -193,9 +193,12 @@
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: var(--bg);
+  background-color: var(--bg);
   color: var(--text);
   font: inherit;
+}
+.cp-field select {
+  padding-right: 34px;
 }
 
 .cp-audience-box {

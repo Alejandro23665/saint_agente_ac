@@ -39,7 +39,10 @@ function Report({ report, metric }: { report: UsageReport; metric: MetricKey }) 
         </Alert>
       )}
 
-      <section className="usage-cards" aria-label="Resumen del periodo">
+      {isEmpty(report) && !notice && <Alert kind="info" title="Sin actividad en este periodo">
+        Elige otro periodo para consultar mensajes y respuestas registrados.
+      </Alert>}
+      {!isEmpty(report) && <section className="usage-cards usage-context-stats" aria-label="Resumen del periodo">
         <Card label="Conversaciones nuevas" value={count(t.conversations)} />
         <Card label="Mensajes recibidos" value={count(t.inbound_messages)} />
         <Card label="Mensajes enviados" value={count(t.outbound_messages)} />
@@ -55,7 +58,7 @@ function Report({ report, metric }: { report: UsageReport; metric: MetricKey }) 
           note={priced ? "Estimación según el consumo de tokens" : "Tarifa de referencia no configurada"}
           highlight={priced}
         />
-      </section>
+      </section>}
 
       {!isEmpty(report) && (
         <>

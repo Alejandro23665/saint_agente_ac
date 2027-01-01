@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { agentApi } from "../api/agent";
+import { makeAgentApi } from "../api/agent";
+import { useProfileApi } from "../api/profileScope";
 import type { IntentCategory, IntentSettings } from "../api/types";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
@@ -9,6 +10,7 @@ import { useToast } from "../components/Toast";
 import { errorText, useResource } from "../lib/useResource";
 
 function IntentForm({ settings, onSaved }: { settings: IntentSettings; onSaved: (settings: IntentSettings) => void }) {
+  const agentApi = useProfileApi(makeAgentApi);
   const toast = useToast();
   const [categories, setCategories] = useState(settings.categories);
   const [saving, setSaving] = useState(false);
@@ -40,6 +42,12 @@ function IntentForm({ settings, onSaved }: { settings: IntentSettings; onSaved: 
   return (
     <form className="card intent-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       {error && <Alert kind="error" title="No pudimos guardar las categorías">{error}</Alert>}
+      {settings.can_edit && (
+        <div className="intent-head" aria-hidden="true">
+          <span>Categoría activa</span>
+          <span>Nombre visible en la bandeja</span>
+        </div>
+      )}
       {categories.map((entry) => {
         const fixed = entry.id === "unknown";
         const label = settings.categories.find((category) => category.id === entry.id)?.label ?? entry.label;
@@ -58,6 +66,7 @@ function IntentForm({ settings, onSaved }: { settings: IntentSettings; onSaved: 
               <input
                 className="input"
                 aria-label={`Nombre visible de ${label}`}
+                placeholder={label}
                 value={entry.label}
                 required={entry.enabled}
                 maxLength={70}
@@ -74,6 +83,7 @@ function IntentForm({ settings, onSaved }: { settings: IntentSettings; onSaved: 
 }
 
 export function AgentIntents() {
+  const agentApi = useProfileApi(makeAgentApi);
   const resource = useResource(agentApi.intents);
   return (
     <main className="page">

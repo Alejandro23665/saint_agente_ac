@@ -11,11 +11,20 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Agent, Conversation, KnowledgeChunk, Message, Tenant
+from app.models import (
+    Agent,
+    CatalogItem,
+    Conversation,
+    ExternalDataSource,
+    KnowledgeChunk,
+    KnowledgeSource,
+    Message,
+    Tenant,
+)
 from app.models.enums import (
     AgentKind,
     ContentType,
@@ -110,9 +119,67 @@ async def get_agent(session: AsyncSession, conversation: Conversation) -> Agent:
     """El agente de la conversación; si no tiene, el básico del negocio (se crea si falta)."""
     if conversation.active_agent_id is not None:
         agent = await session.get(Agent, conversation.active_agent_id)
-        if agent is not None and agent.is_active:
+        if agent is not None and agent.tenant_id == conversation.tenant_id and agent.is_active:
             return agent
-    return await ensure_default_agent(session, conversation.tenant_id)
+    return await ensure_active_agent(session, conversation.tenant_id)
+
+
+async def resolve_profile(
+    session: AsyncSession, tenant_id: uuid.UUID, agent_id: uuid.UUID | None
+) -> Agent:
+    if agent_id is None:
+        return await ensure_active_agent(session, tenant_id)
+    return (
+        await session.scalars(
+            select(Agent).where(Agent.tenant_id == tenant_id, Agent.id == agent_id)
+        )
+    ).one()
+
+
+async def ensure_active_agent(session: AsyncSession, tenant_id: uuid.UUID) -> Agent:
+    """El perfil seleccionado por el negocio, con migración perezosa de datos antiguos."""
+    tenant = await session.get(Tenant, tenant_id, with_for_update=True, populate_existing=True)
+    if tenant.active_agent_id is not None:
+        selected = await session.get(Agent, tenant.active_agent_id, populate_existing=True)
+        if selected is not None and selected.tenant_id == tenant_id:
+            return selected
+
+    default = await ensure_default_agent(session, tenant_id)
+    if tenant.active_agent_id is None:
+        # La migración deja los registros legados sin perfil para que sigan perteneciendo
+        # al agente que los utilizaba antes de activar la función de múltiples agentes.
+        await session.execute(
+            update(KnowledgeSource)
+            .where(KnowledgeSource.tenant_id == tenant_id, KnowledgeSource.agent_id.is_(None))
+            .values(agent_id=default.id)
+        )
+        await session.execute(
+            update(CatalogItem)
+            .where(CatalogItem.tenant_id == tenant_id, CatalogItem.agent_id.is_(None))
+            .values(agent_id=default.id)
+        )
+        await session.execute(
+            update(ExternalDataSource)
+            .where(
+                ExternalDataSource.tenant_id == tenant_id,
+                ExternalDataSource.agent_id.is_(None),
+            )
+            .values(agent_id=default.id)
+        )
+        await session.execute(
+            update(Agent).where(Agent.tenant_id == tenant_id).values(is_active=False)
+        )
+        default.is_active = True
+        tenant.active_agent_id = default.id
+        await session.flush()
+        return default
+
+    # El perfil activo fue archivado o eliminado. Recupera el estándar de forma segura.
+    await session.execute(update(Agent).where(Agent.tenant_id == tenant_id).values(is_active=False))
+    default.is_active = True
+    tenant.active_agent_id = default.id
+    await session.flush()
+    return default
 
 
 async def ensure_default_agent(session: AsyncSession, tenant_id: uuid.UUID) -> Agent:

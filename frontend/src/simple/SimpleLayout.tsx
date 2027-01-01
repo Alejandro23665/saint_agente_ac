@@ -1,23 +1,27 @@
-/**
- * Layout principal de Saint (interfaz simple y limpia).
- *
- * Encabezado horizontal con navegación, negocio, notificaciones, perfil y cierre de sesión,
- * más barra inferior en móvil.
- */
+import { Rail } from "./Rail";
+import { BusinessContext } from "./BusinessContext";
+import { Package, Grid2X2 } from "lucide-react";
+import { recordActivation } from "../landing/conversion";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
-import { initials, useAuth } from "../auth/session";
+import { initials, useAuth, useRole } from "../auth/session";
 import { Icon } from "../components/Icon";
 import { Logo } from "../components/Logo";
 import { PageGuide } from "../components/PageGuide";
-import { useSpace } from "./Workspace";
+import { readKey, remember, useSpace } from "./Workspace";
 import { useDashboard, useInboxCounts } from "../layout/dashboard";
 import "./simple.css";
 import "./workspace.css";
+import "./studio.css";
+import "./home.css";
+import "./conversations.css";
+import "./agent.css";
 
 export function SimpleLayout() {
+  const { canEdit } = useRole();
   const { session, logout } = useAuth();
+  const [collapsed, setCollapsed] = useState(() => readKey("saint:rail") === "closed");
   const { find, look } = useSpace();
   const { pathname } = useLocation();
   const { numbers, instagram, tenant } = useDashboard();
@@ -43,6 +47,15 @@ export function SimpleLayout() {
     };
   }, [notifOpen]);
 
+  useEffect(() => {
+    const id = session?.active_tenant?.id;
+    if (!id || tenant?.id !== id) return;
+    const connected = [numbers, instagram].some(rows => Array.isArray(rows) && rows.some(row => row.status === "open"));
+    const subscription = tenant.subscription;
+    recordActivation(id, connected, subscription?.ai_replies_used ?? 0,
+      subscription?.subscription_status === "active" && !!subscription.paid_until);
+  }, [session?.active_tenant?.id, numbers, instagram, tenant]);
+
   if (!session?.active_tenant) return null;
 
   const inInbox = /^\/(bandeja|historial)(\/|$)/.test(pathname);
@@ -55,7 +68,7 @@ export function SimpleLayout() {
         ? ["/cuenta", "Cuenta"]
         : pathname.startsWith("/clientes/")
           ? ["/clientes", "Clientes"]
-          : ["/", "Inicio"];
+          : null;
   const waiting = counts?.waiting ?? 0;
   const waConnected = Array.isArray(numbers) && numbers.some((n) => n.status === "open");
   const igConnected = Array.isArray(instagram) && instagram.some((a) => a.status === "open");
@@ -63,7 +76,8 @@ export function SimpleLayout() {
   const alertCount = waiting + (botPaused ? 1 : 0);
 
   return (
-    <div className="simple-shell" data-workspace={inInbox ? "inbox" : undefined}>
+    <div className="simple-shell studio" data-compact={collapsed || undefined} data-workspace={inInbox ? "inbox" : undefined}>
+      <Rail collapsed={collapsed} waiting={waiting} toggle={() => { remember("saint:rail", collapsed ? "open" : "closed"); setCollapsed(!collapsed); }} />
       <header className="simple-header">
         <div className="simple-header-inner">
           <div className="simple-brand-group">
@@ -72,16 +86,16 @@ export function SimpleLayout() {
                 <button type="button" className="btn-icon" aria-label="Abrir menú" onClick={() => find()}>
                   <Icon name="menu" />
                 </button>
-                <Link to="/" aria-label="Inicio de Saint" style={{ textDecoration: "none" }}>
+                <Link to="/" aria-label="Inicio de Saint" className="header-wordmark" style={{ textDecoration: "none" }}>
                   <Logo width={76} />
                 </Link>
               </>
-            ) : (
+            ) : parent && (
               <Link to={parent[0]} className="pane-back" aria-label={"Volver a " + parent[1]}>
                 <Icon name="arrowLeft" size={16} /> {parent[1]}
               </Link>
             )}
-            <span className="simple-brand-divider" aria-hidden="true" />
+            {(isHome || parent) && <span className="simple-brand-divider" aria-hidden="true" />}
             {session.tenants.length > 1 ? (
               <Link to="/elegir-negocio" className="simple-biz-name">
                 {session.active_tenant.name}
@@ -143,7 +157,7 @@ export function SimpleLayout() {
                     <Icon name="chevronRight" size={15} />
                   </Link>
                   {botPaused && (
-                    <Link to="/consumo" className="simple-popover-item" onClick={() => setNotifOpen(false)}>
+                    <Link to={canEdit ? "/consumo" : "/cuenta"} className="simple-popover-item" onClick={() => setNotifOpen(false)}>
                       <span>El agente IA está en pausa (ver plan)</span>
                       <Icon name="alertTriangle" size={15} />
                     </Link>
@@ -174,8 +188,8 @@ export function SimpleLayout() {
         </div>
       </header>
 
-      <div className="simple-outlet">
-        <Outlet />
+      <div className="simple-outlet" data-context-view={!isHome && !inInbox ? "" : undefined}>
+        <BusinessContext><Outlet /></BusinessContext>
       </div>
 
       <PageGuide />
@@ -189,18 +203,8 @@ export function SimpleLayout() {
           <Icon name="chat" size={20} />
           <span>Chats</span>
         </NavLink>
-        <NavLink to="/clientes" className={({ isActive }) => (isActive ? "active" : "")}>
-          <Icon name="team" size={20} />
-          <span>Clientes</span>
-        </NavLink>
-        <NavLink to="/agente/personalidad" className={({ isActive }) => (isActive ? "active" : "")}>
-          <Icon name="bot" size={20} />
-          <span>Mi agente</span>
-        </NavLink>
-        <NavLink to="/ajustes" className={({ isActive }) => (isActive ? "active" : "")}>
-          <Icon name="user" size={20} />
-          <span>Perfil</span>
-        </NavLink>
+        <NavLink to="/pedidos"><Package size={20} /><span>Pedidos</span></NavLink>
+        <button type="button" onClick={() => find()}><Grid2X2 size={20} /><span>Más</span></button>
       </nav>
     </div>
   );

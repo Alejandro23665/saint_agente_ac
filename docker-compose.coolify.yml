@@ -1,0 +1,160 @@
+# En Coolify, asignar el dominio HTTPS únicamente al servicio api (puerto interno 8000).
+x-backend: &backend
+  build:
+    context: ./backend
+  restart: unless-stopped
+  environment:
+    APP_ENV: production
+    SPLIT_WORKER_QUEUES: "true"
+    APP_DB_USER: saint_app
+    DATABASE_URL: postgresql+asyncpg://saint_app:${APP_DB_PASSWORD:?Falta APP_DB_PASSWORD}@postgres:5432/saint
+    DATABASE_ADMIN_URL: postgresql+asyncpg://saint_owner:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}@postgres:5432/saint
+    REDIS_URL: redis://:${REDIS_PASSWORD:?Falta REDIS_PASSWORD}@redis:6379/0
+    EVOLUTION_BASE_URL: http://evolution:8080
+    EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:?Falta EVOLUTION_API_KEY}
+    FERNET_KEY: ${FERNET_KEY:?Falta FERNET_KEY}
+    JWT_SECRET: ${JWT_SECRET:?Falta JWT_SECRET}
+    PANEL_URL: ${SAINT_URL:?Falta SAINT_URL}
+    PANEL_ORIGINS: ${SAINT_URL:?Falta SAINT_URL}
+    PUBLIC_WEBHOOK_BASE_URL: ${SAINT_URL:?Falta SAINT_URL}
+    OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    LLM_MODEL: ${LLM_MODEL:-google/gemini-3.5-flash}
+    BOT_TEST_PHONES: ${BOT_TEST_PHONES:-}
+    BOT_TEST_INSTAGRAM: ${BOT_TEST_INSTAGRAM:-}
+    INSTAGRAM_APP_ID: ${INSTAGRAM_APP_ID:-}
+    INSTAGRAM_APP_SECRET: ${INSTAGRAM_APP_SECRET:-}
+    META_APP_ID: ${META_APP_ID:-}
+    META_APP_SECRET: ${META_APP_SECRET:-}
+    META_LOGIN_CONFIG_ID: ${META_LOGIN_CONFIG_ID:-}
+    META_VERIFY_TOKEN: ${META_VERIFY_TOKEN:-}
+    META_REDIRECT_URI: ${SAINT_URL:?Falta SAINT_URL}/instagram/callback
+    META_FB_REDIRECT_URI: ${SAINT_URL:?Falta SAINT_URL}/instagram/facebook/callback
+
+services:
+  postgres:
+    build:
+      context: ./docker/postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: saint_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}
+      POSTGRES_DB: saint
+      APP_DB_USER: saint_app
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Falta APP_DB_PASSWORD}
+      EVOLUTION_DB_USER: evolution
+      EVOLUTION_DB_PASSWORD: ${EVOLUTION_DB_PASSWORD:?Falta EVOLUTION_DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # Usa TCP para esperar al servidor definitivo tras los scripts de inicialización.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "saint_owner", "-d", "saint"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Falta REDIS_PASSWORD}", "--appendonly", "yes"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Falta REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  evolution:
+    image: evoapicloud/evolution-api:v2.3.7
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SERVER_TYPE: http
+      SERVER_PORT: 8080
+      SERVER_URL: http://evolution:8080
+      SERVER_DISABLE_MANAGER: "true"
+      SERVER_DISABLE_DOCS: "true"
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:?Falta EVOLUTION_API_KEY}
+      AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES: "false"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://evolution:${EVOLUTION_DB_PASSWORD:?Falta EVOLUTION_DB_PASSWORD}@postgres:5432/evolution
+      DATABASE_CONNECTION_CLIENT_NAME: saint_evolution
+      DATABASE_SAVE_DATA_INSTANCE: "true"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "true"
+      DATABASE_SAVE_MESSAGE_UPDATE: "true"
+      DATABASE_SAVE_DATA_CONTACTS: "true"
+      DATABASE_SAVE_DATA_CHATS: "true"
+      DATABASE_SAVE_DATA_HISTORIC: "false"
+      DATABASE_SAVE_DATA_LABELS: "false"
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://:${REDIS_PASSWORD:?Falta REDIS_PASSWORD}@redis:6379/1
+      CACHE_REDIS_PREFIX_KEY: evolution
+      CACHE_REDIS_SAVE_INSTANCES: "true"
+      CACHE_LOCAL_ENABLED: "false"
+      DEL_INSTANCE: "false"
+      LANGUAGE: es
+      CONFIG_SESSION_PHONE_CLIENT: Saint
+      CONFIG_SESSION_PHONE_NAME: Chrome
+      QRCODE_LIMIT: 30
+      LOG_LEVEL: ERROR,WARN
+      TELEMETRY_ENABLED: "false"
+      WEBSOCKET_ENABLED: "false"
+      RABBITMQ_ENABLED: "false"
+      SQS_ENABLED: "false"
+      PUSHER_ENABLED: "false"
+      TYPEBOT_ENABLED: "false"
+      CHATWOOT_ENABLED: "false"
+      OPENAI_ENABLED: "false"
+      DIFY_ENABLED: "false"
+    volumes:
+      - evolution_instances:/evolution/instances
+
+  api:
+    <<: *backend
+    # El Dockerfile raíz incluye tanto FastAPI como el panel React compilado.
+    build:
+      context: .
+    expose:
+      - "8000"
+    command:
+      - sh
+      - -ec
+      - |
+        alembic upgrade head
+        exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=*
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=4).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  worker-fast:
+    <<: *backend
+    command: ["arq", "app.workers.ingest.WorkerSettings"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  worker-ai:
+    <<: *backend
+    command: ["arq", "app.workers.ingest.AIWorkerSettings"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  evolution_instances:

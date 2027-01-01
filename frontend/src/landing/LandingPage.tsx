@@ -334,12 +334,15 @@ export function LandingPage() {
             <span className="lp-label"><Sparkles size={17} /> Agente de ventas con IA</span>
             <h1>Convierte tus chats <em>en pedidos.</em></h1>
             <p>Saint responde con tus precios en WhatsApp e Instagram y reúne los datos del pedido. Tu equipo verifica el pago y confirma la venta.</p>
-            <Signup placement="hero" />
+            <div className="lp-choices">
+              <Signup placement="hero" />
+              <a href="#demo" onClick={() => measure("demo_open", { placement: "hero" })}>Probar un pedido de ejemplo <span aria-hidden="true">↓</span></a>
+            </div>
             <small><CircleCheck size={16} />{trial ? `Prueba gratis · ${trial}` : "Crea tu cuenta para empezar la prueba gratuita"}</small>
           </div>
         </section>
-        <Cases />
         <Demo />
+        <Cases />
         <section id="como-funciona" className="lp-block">
           <div className="lp-wrap">
             <div className="lp-heading">
@@ -359,7 +362,7 @@ export function LandingPage() {
           </div>
         </section>
         <Features />
-        <ModelShowcase />
+        <details className="lp-model-info"><summary>Conoce los modelos de IA disponibles</summary><ModelShowcase /></details>
         <Plans />
         <section id="preguntas" className="lp-block">
           <div className="lp-wrap lp-faq">

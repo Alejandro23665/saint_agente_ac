@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.db.session import SessionFactory, tenant_session
 from app.models import CatalogItem
 from app.models.enums import CatalogItemType
+from app.services.agents import resolve_profile
 from app.services.members import (
     ConflictError,
     InvalidInputError,
@@ -48,9 +49,7 @@ def _validate_numbers(price: Decimal | None, stock: int | None) -> None:
         raise InvalidInputError("El stock no puede ser negativo")
 
 
-def _attrs_with_category(
-    current: dict[str, Any] | None, category: str | None
-) -> dict[str, Any]:
+def _attrs_with_category(current: dict[str, Any] | None, category: str | None) -> dict[str, Any]:
     attrs = dict(current or {})
     clean = _clean_optional(category)
     if clean is not None:
@@ -66,8 +65,11 @@ async def list_items(
     factory: Factory = SessionFactory,
 ) -> list[CatalogItem]:
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
         rows = await session.scalars(
-            select(CatalogItem).order_by(CatalogItem.is_active.desc(), CatalogItem.name.asc())
+            select(CatalogItem)
+            .where(CatalogItem.agent_id == agent.id)
+            .order_by(CatalogItem.is_active.desc(), CatalogItem.name.asc())
         )
         return list(rows)
 
@@ -94,8 +96,10 @@ async def create_item(
     attrs = _attrs_with_category(None, category)
 
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
         item = CatalogItem(
             tenant_id=member.tenant_id,
+            agent_id=agent.id,
             sku=_clean_optional(sku),
             name=clean_name,
             description=_clean_optional(description),
@@ -127,6 +131,7 @@ async def bulk_create_items(
 
     created: list[CatalogItem] = []
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
         for entry in items_data:
             raw_name = entry.get("name")
             clean_name = raw_name.strip() if isinstance(raw_name, str) else ""
@@ -139,6 +144,7 @@ async def bulk_create_items(
             attrs = _attrs_with_category(None, entry.get("category"))
             item = CatalogItem(
                 tenant_id=member.tenant_id,
+                agent_id=agent.id,
                 sku=_clean_optional(entry.get("sku")),
                 name=clean_name,
                 description=_clean_optional(entry.get("description")),
@@ -171,7 +177,10 @@ async def update_item(
 ) -> CatalogItem:
     _require_manage(member)
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-        item = await session.get(CatalogItem, item_id)
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
+        item = await session.scalar(
+            select(CatalogItem).where(CatalogItem.id == item_id, CatalogItem.agent_id == agent.id)
+        )
         if item is None:
             raise NotFoundError("Ese producto no existe en este catálogo")
 
@@ -220,7 +229,10 @@ async def delete_item(
 ) -> None:
     _require_manage(member)
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-        item = await session.get(CatalogItem, item_id)
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
+        item = await session.scalar(
+            select(CatalogItem).where(CatalogItem.id == item_id, CatalogItem.agent_id == agent.id)
+        )
         if item is None:
             raise NotFoundError("Ese producto no existe en este catálogo")
         await session.delete(item)

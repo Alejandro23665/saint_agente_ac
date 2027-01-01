@@ -164,9 +164,9 @@ test("Agente muestra Personalidad, Contenido y Catálogo; el catálogo ofrece tr
   renderAt("/agente");
   const user = userEvent.setup();
   for (const title of ["Personalidad", "Contenido", "Catálogo"]) {
-    expect(await screen.findByRole("link", { name: new RegExp(title) }, { timeout: 4000 })).toBeInTheDocument();
+    expect(await within(await screen.findByRole("main")).findByRole("link", { name: new RegExp(title) }, { timeout: 4000 })).toBeInTheDocument();
   }
-  await user.click(screen.getByRole("link", { name: /Catálogo/ }));
+  await user.click(within(screen.getByRole("main")).getByRole("link", { name: /Catálogo/ }));
   for (const mode of ["Catálogo en PDF", "Base de datos del cliente", "Crear el catálogo"]) {
     expect(await screen.findByRole("region", { name: mode })).toBeInTheDocument();
   }

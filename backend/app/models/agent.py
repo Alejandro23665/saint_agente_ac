@@ -31,6 +31,7 @@ class Agent(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
     temperature: Mapped[Decimal] = mapped_column(Numeric(3, 2), server_default="0.30")
     tools: Mapped[list[Any]] = mapped_column(JSONB, server_default="[]")
     handoff_rules: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    intent_categories: Mapped[dict[str, str] | None] = mapped_column(JSONB)
     is_active: Mapped[bool] = mapped_column(server_default="true")
     current_version: Mapped[int] = mapped_column(server_default="1")
 

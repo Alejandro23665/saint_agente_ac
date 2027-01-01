@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
-import { agentApi } from "../api/agent";
+import { makeAgentApi } from "../api/agent";
+import { useProfileApi } from "../api/profileScope";
 import type { SimulateMessage } from "../api/types";
 import { errorText } from "../lib/useResource";
 import { Alert } from "./Alert";
@@ -28,6 +29,7 @@ export function AgentSimulator({
   agentName: string;
   onClose: () => void;
 }) {
+  const agentApi = useProfileApi(makeAgentApi);
   const [entries, setEntries] = useState<SimEntry[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);

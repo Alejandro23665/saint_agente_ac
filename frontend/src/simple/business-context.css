@@ -1,0 +1,119 @@
+.context-main { min-width: 0; display: flex; flex-direction: column; gap: 14px }
+.business-context-shell {
+  box-sizing: border-box;
+  width: min(100%, 1520px);
+  align-self: center;
+  padding-inline-end: clamp(16px, 2.5vw, 36px);
+}
+.business-context-shell > .context-main { gap: 0 }
+.business-context-shell > .sales-context { margin-top: clamp(16px, 2.5vw, 36px) }
+.business-context-toggle { align-self: start; margin: 12px 20px 0; color: var(--intense) }
+.business-context-links { display: grid; margin-top: 8px }
+.business-context-links a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  border-top: 1px solid var(--ice-strong);
+  color: var(--intense);
+  font-size: 13px;
+  font-weight: 650;
+}
+.business-context-links a::after { content: "›"; margin-inline-start: 8px }
+
+.studio .simple-outlet[data-context-view] :is(.page-head, .co-header, .cp-header, .fu-header, header.analytics-card-head, .igc-header, .support-page > .support-line:first-of-type),
+.studio .simple-outlet[data-context-view] .agenda-page > .agenda-line:first-child {
+  box-sizing: border-box;
+  padding: clamp(14px, 2vw, 24px);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--mist);
+}
+.studio .simple-outlet[data-context-view] :is(
+  .card, .co-card, .cp-card, .fu-card, .agenda-panel, .agenda-appointment,
+  .analytics-card, .account-card, .igc-card, .agent-roster-section, .agent-profile-card, .support-subsection
+) {
+  border-width: 1px;
+  border-radius: var(--radius-sm);
+  border-color: var(--line);
+}
+.studio .simple-outlet[data-context-view] .support-page > .support-line > .page-head {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.studio .simple-outlet[data-context-view] .support-ticket-list {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.studio .simple-outlet[data-context-view] :is(.account-card:hover, .agent-profile-card.is-active) {
+  border-color: var(--intense);
+}
+.studio .simple-outlet[data-context-view] :is(.crm-list-card, .agenda-panel, .rules-page .segmented ~ section.card, .page section.card:has(> .docs)) {
+  width: 100%;
+  max-width: none;
+  background: transparent;
+  box-shadow: none;
+}
+.studio .simple-outlet[data-context-view] .empty {
+  min-height: 0;
+  padding-block: clamp(16px, 2.7vw, 30px);
+}
+.studio .simple-outlet[data-context-view] .co-empty {
+  padding: 16px;
+  background: var(--ice);
+  border-color: var(--ice-strong);
+}
+.studio .simple-outlet[data-context-view] :is(.usage-kpi, .kpi, .fu-kpi, .analytics-kpi) { background: var(--mist) }
+.studio .simple-outlet[data-context-view] .crm-client-row {
+  width: 100%;
+  min-width: 0;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.studio .simple-outlet[data-context-view] :is(.crm-client-row, .agenda-appointment, .support-ticket-row, .igc-card button)[aria-expanded="true"] {
+  background: var(--ice);
+  border-color: var(--intense);
+}
+.context-main .crm-filters { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)) }
+.context-main .crm-filters > :first-child { grid-column: 1 / -1 }
+.context-main .support-ticket-row {
+  width: 100%;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding-inline: 12px;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.context-main .support-list { display: grid; gap: 8px }
+.context-main .support-ticket-row > span:first-child { grid-column: 1 / -1 }
+.context-main .support-ticket-row:hover { background: var(--surface-hover) }
+.studio .usage-context-stats {
+  max-width: none;
+  background: var(--ice);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+.studio .usage-context-stats .usage-card { background: transparent; border: 0; box-shadow: none }
+.sales-context :is(.chunks, .agenda-history) { max-height: min(50vh, 430px); overflow: auto }
+.sales-context .version-text { white-space: pre-wrap; overflow-wrap: anywhere }
+.sales-context :is(.agenda-history, .chunks) { padding-inline-start: 0 }
+.sales-context :is(.link-button, a):focus-visible { outline: 2px solid var(--intense); outline-offset: 3px }
+.context-main .co-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)) }
+.studio .inbox-live :is(.pane-info-profile, .pane-info-card) { background: var(--ice); border-color: var(--ice-strong) }
+
+@media (max-width: 1030px) {
+  .business-context-shell { padding-inline-end: 0 }
+  .business-context-shell > .sales-context {
+    grid-row: auto;
+    margin: 0 clamp(16px, 2.5vw, 36px) 16px;
+  }
+}

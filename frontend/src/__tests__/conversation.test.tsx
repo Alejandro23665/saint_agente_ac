@@ -88,6 +88,7 @@ function fakeApi(role: string, w: World) {
 
     if (u.pathname === "/auth/refresh") return json(200, session);
     if (u.pathname === "/events") return new Response(null, { status: 503 });
+    if (u.pathname === "/agent/simulate") return json(200, { reply:"Tenemos pan integral.", handoff:false });
     if (u.pathname === "/tenant/members") return json(200, MEMBERS);
     if (u.pathname === "/conversations" && method === "GET") return json(200, [w.conv]);
     if (w.customer) {
@@ -386,4 +387,22 @@ test("el contenido de cada tipo de mensaje y quién lo escribió", () => {
   expect(senderLabel({ sender_type: "human_panel", sender_name: null })).toBe("Una persona (panel)");
   expect(senderLabel({ sender_type: "human_phone", sender_name: null })).toBe("Desde el teléfono del negocio");
   expect(senderLabel({ sender_type: "contact", sender_name: null })).toBeNull();
+});
+
+test("el borrador IA pide confirmación y permite editar sin enviar", async () => {
+  const w = world(conversation(), [msg(1, { text:"¿Tienen pan?" })]);
+  fakeApi("owner", w);
+  renderConversation();
+  const user = userEvent.setup();
+  await screen.findByText("¿Tienen pan?");
+  const box = screen.getByRole("textbox", {name:"Escribe tu respuesta"});
+  await user.type(box, "Hola");
+  await user.click(screen.getByRole("button", {name:"Borrador con IA"}));
+  const simulations = () => w.calls.filter(call => call.method === "POST" && call.url === "/agent/simulate");
+  expect(simulations()).toHaveLength(0);
+  await user.click(await screen.findByRole("button", {name:"Generar borrador"}));
+  await user.click(await screen.findByRole("button", {name:"Insertar"}));
+  expect(box).toHaveValue("Hola\nTenemos pan integral.");
+  expect(simulations()).toHaveLength(1);
+  expect(posted(w, "/messages")).toBeUndefined();
 });

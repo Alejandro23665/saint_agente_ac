@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 
+import { Search, X } from "lucide-react";
+import { Horizon } from "../components/Horizon";
 import { inboxApi } from "../api/inbox";
 import { readKey, useSpace } from "../simple/Workspace";
 import { Alert } from "../components/Alert";
@@ -38,7 +40,7 @@ export function Inbox() {
   const { id } = useParams();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
-  const { numbers, instagram } = useDashboard();
+  const { numbers, instagram, counts } = useDashboard();
   const filters = filtersFromParams(params);
   const list = useInboxList(filters);
   const [search, setSearch] = useState(filters.q ?? "");
@@ -54,8 +56,17 @@ export function Inbox() {
     params.get("msg") === "1",
   ].filter(Boolean).length;
 
+  function quickFilter(key: "waiting" | "mine" | "all") {
+    const next = new URLSearchParams(params);
+    for (const field of ["waiting", "mine", "status"]) next.delete(field);
+    if (key !== "all") next.set(key, "1");
+    setParams(next, { replace: true });
+  }
+
   function setParam(name: string, value: string | null) {
     const next = new URLSearchParams(params);
+    if (name === "status" && value === "closed") next.delete("waiting");
+    if (name === "waiting" && value) next.delete("status");
     if (value) next.set(name, value);
     else next.delete(name);
     setParams(next, { replace: true });
@@ -79,12 +90,29 @@ export function Inbox() {
   const active = hasActiveFilters(filters);
   const { scope } = useSpace();
   const navigate = useNavigate();
+  const listBox = useRef<HTMLDivElement>(null);
+  const lastOpened = useRef(id);
+  useEffect(() => {
+    if (id) {
+      lastOpened.current = id;
+      return;
+    }
+    if (!lastOpened.current || list.loading || window.innerWidth > 860) return;
+    const previous = listBox.current?.querySelectorAll<HTMLAnchorElement>("a.conv-row");
+    const row = Array.from(previous ?? []).find(link => link.pathname === "/bandeja/" + lastOpened.current);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
+    lastOpened.current = undefined;
+  }, [id, list.loading]);
   const entering = useRef(!id && !location.search && !location.state?.showList);
   useEffect(() => {
     if (id || location.search || location.state?.showList) entering.current = false;
     if (!entering.current || list.loading || list.error || !list.rows.length) return;
     const last = readKey(scope + "last");
-    if (window.innerWidth <= 860 && !last) return;
+    if (window.innerWidth <= 860) {
+      entering.current = false;
+      return;
+    }
     let live = true;
     async function resume() {
       let next = list.rows.find((row) => row.id === last);
@@ -105,7 +133,7 @@ export function Inbox() {
       live = false;
     };
   }, [id, location.search, location.state, list.rows, list.loading, list.error, list.hasMore, navigate, scope]);
-  const vacant = !id && !list.rows.length;
+  const vacant = !id && !list.loading && !list.error && !active && !list.rows.length;
   const several = (numbers?.length ?? 0) > 1;
   const listLink = { pathname: "/bandeja", search: location.search };
 
@@ -212,6 +240,25 @@ export function Inbox() {
             </div>
           </ConversationTools>
           <ConversationTabs />
+          <div className="chat-search">
+            <Search size={17} aria-hidden="true"/>
+            <input type="search" placeholder="Buscar nombre o teléfono" aria-label="Buscar en la bandeja"
+              value={search} onChange={e => setSearch(e.target.value)} />
+            {search && <button type="button" aria-label="Borrar búsqueda" onClick={() => setSearch("")}><X size={16}/></button>}
+          </div>
+          <div className="chat-views" role="group" aria-label="Accesos de la bandeja">
+            <button aria-pressed={!filters.waiting && !filters.mine && filters.status === "open"} onClick={() => quickFilter("all")}>Todos</button>
+            <button aria-pressed={!!filters.waiting} onClick={() => quickFilter("waiting")}>
+              Por responder {counts && !active && counts.waiting > 0 && <span>{counts.waiting}</span>}
+            </button>
+            <button aria-pressed={!!filters.mine} onClick={() => quickFilter("mine")}>Mis chats</button>
+          </div>
+          {(filters.mode || filters.channel || filters.number_id || filters.status === "closed" || filters.in_messages) &&
+            <button className="chat-filter-summary" onClick={clear}>
+              {[filters.status === "closed" && "Cerradas", filters.mode && (filters.mode === "bot" ? "Agente IA" : "Persona"),
+                filters.channel, filters.number_id && "Número filtrado", filters.in_messages && "En mensajes"].filter(Boolean).join(" · ")}
+              <X size={14} aria-label="Limpiar filtros"/>
+            </button>}
         </div>
 
         {list.error && (
@@ -223,7 +270,7 @@ export function Inbox() {
           </Alert>
         )}
 
-        <div className="conv-list" role="list" aria-label="Lista de conversaciones">
+        <div ref={listBox} className="conv-list" role="list" aria-label="Lista de conversaciones">
           {list.loading ? (
             <div className="center-box">
               <Spinner label="Cargando las conversaciones" size={28} />
@@ -243,6 +290,7 @@ export function Inbox() {
               </EmptyState>
             ) : (
               <section className="inbox-welcome" role="listitem">
+                <div className="chat-landscape"><Horizon/></div>
                 <h2>Todavía no hay conversaciones</h2>
                 <p>
                   Los mensajes nuevos de WhatsApp e Instagram aparecerán aquí. Puedes consultar las conversaciones
@@ -279,9 +327,14 @@ export function Inbox() {
         {id ? (
           <ConversationPane key={id} id={id} backTo={listLink.pathname + listLink.search} />
         ) : vacant ? null : (
-          <EmptyState icon="chat" title="Elige una conversación">
-            Toca una de la lista para ver quién es y cómo la atiende tu agente.
-          </EmptyState>
+          <section className="chat-idle">
+            <div className="chat-landscape"><Horizon/></div>
+            <h2>Elige una conversación</h2>
+            <p>Consulta el historial, revisa quién atiende y responde desde aquí.</p>
+            {list.rows[0] && <Link className="btn btn-secondary" to={"/bandeja/" + list.rows[0].id + location.search}>
+              Abrir primer chat <Icon name="chevronRight" size={16}/>
+            </Link>}
+          </section>
         )}
       </div>
     </main>

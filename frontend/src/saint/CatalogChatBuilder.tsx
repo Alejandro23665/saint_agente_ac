@@ -8,7 +8,8 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 
-import { catalogApi } from "../api/catalog";
+import { makeCatalogApi } from "../api/catalog";
+import { profileLink, useProfileApi, useProfileId } from "../api/profileScope";
 import type { CatalogItem, CatalogItemIn, CatalogItemType } from "../api/catalog";
 import { Button } from "../components/Button";
 import { Spinner } from "../components/Feedback";
@@ -143,6 +144,8 @@ function SaintAvatar({ size }: { size: "lg" | "sm" }) {
 }
 
 export function CatalogChatBuilder() {
+  const profileId = useProfileId();
+  const catalogApi = useProfileApi(makeCatalogApi);
   const toast = useToast();
 
   const [items, setItems] = useState<CatalogItem[]>([]);
@@ -597,7 +600,7 @@ export function CatalogChatBuilder() {
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <Link to="/agente/catalogo" className="Saint-head-pill" style={{ textDecoration: "none" }}>
+            <Link to={profileLink("/agente/catalogo", profileId)} className="Saint-head-pill" style={{ textDecoration: "none" }}>
               <Icon name="arrowLeft" size={14} /> Catálogo
             </Link>
             <Button variant="secondary" small onClick={() => setCatalogOpen(true)}>

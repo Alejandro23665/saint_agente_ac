@@ -12,6 +12,7 @@ import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState, Spinner, StatusPill } from "../components/Feedback";
 import { SelectField, TextArea, TextField } from "../components/Field";
+import { ContextSplit, SalesContextPanel } from "../components/SalesContextPanel";
 import { Modal } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { dateTime } from "../lib/format";
@@ -295,19 +296,41 @@ function TicketList() {
   const [params, setParams] = useSearchParams();
   const contact = params.get("cliente") || "";
   const conversation = params.get("conversacion") || "";
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [offset, setOffset] = useState(0);
   const members = useResource(teamApi.members);
   const list = useResource(() => supportApi.list({ ...filters, contact_id: contact || undefined, offset }), [contact, filters, offset]);
   const navigate = useNavigate();
+  const selected = list.data?.items.find((ticket) => ticket.id === selectedId);
   function filter(key: string, value: string) {
     setFilters(f => ({ ...f, [key]: value })); setOffset(0);
   }
   return <>
-    <div className="support-line"><h1>Soporte</h1><Button icon="plus" onClick={() => setCreating(true)}>Nuevo ticket</Button></div>
+    <div className="support-line">
+      <div className="page-head">
+        <h1>Soporte</h1>
+        <p>Casos, escalaciones del agente y seguimiento de atención al cliente.</p>
+      </div>
+      <Button icon="plus" onClick={() => setCreating(true)}>Nuevo ticket</Button>
+    </div>
     {contact && <div className="support-line"><span>Casos del cliente seleccionado</span><Button variant="secondary" small onClick={() => { setParams({}); setOffset(0); }}>Ver todos los clientes</Button></div>}
-    <div className="support-subsection">
+    <ContextSplit context={selected ? (
+      <SalesContextPanel key={selected.id} title={selected.subject} icon="help" focusOnOpen onClose={() => setSelectedId(null)}>
+        <dl className="sales-context-facts">
+          <div><dt>Cliente</dt><dd>{selected.contact_name || "Cliente"}</dd></div>
+          <div><dt>Estado</dt><dd>{STATUSES[selected.status]}</dd></div>
+          <div><dt>Prioridad</dt><dd>{PRIORITIES[selected.priority]}</dd></div>
+          <div><dt>Responsable</dt><dd>{selected.owner_name || "Sin asignar"}</dd></div>
+        </dl>
+        <Link className="btn btn-primary" to={`/soporte/${selected.id}`}>Abrir ticket</Link>
+      </SalesContextPanel>
+    ) : <SalesContextPanel title="Casos de atención" icon="help">
+      <p>Selecciona un caso para consultar su estado y responsable.</p>
+      <Link className="link-button" to="/bandeja">Abrir conversaciones</Link>
+    </SalesContextPanel>}>
+    <div className="support-subsection support-ticket-list">
       <div className="support-filters">
         <TextField label="Buscar tickets" value={filters.q || ""} onChange={e => filter("q", e.target.value)} placeholder="Asunto, cliente o teléfono" />
         <SelectField label="Estado" value={filters.status || ""} onChange={e => filter("status", e.target.value)}><option value="">Todos</option><Options labels={STATUSES} /></SelectField>
@@ -322,13 +345,14 @@ function TicketList() {
       <div className="support-actions"><Button small variant="secondary" onClick={() => { setFilters({}); setOffset(0); }}>Limpiar filtros</Button><Button small variant="secondary" onClick={() => void list.reload()}>Actualizar</Button></div>
       {list.loading ? <Spinner label="Cargando tickets" /> : list.error ? <Alert kind="error" title="No se pudieron cargar los tickets">{list.error}</Alert>
         : !list.data?.items.length ? <EmptyState icon="help" title="No hay tickets para estos filtros" /> :
-          <ul className="support-list">{list.data.items.map(t => <li key={t.id}><Link to={`/soporte/${t.id}`} className="support-ticket-row">
+          <ul className="support-list">{list.data.items.map(t => <li key={t.id}><button type="button" aria-expanded={selectedId === t.id} onClick={() => setSelectedId(t.id)} className="support-ticket-row">
             <div><strong>{t.subject}</strong><small>{t.contact_name || "Cliente"} · {CATEGORIES[t.category]}</small></div>
             <div><StatusPill tone={active(t.status) ? "ice" : "muted"}>{STATUSES[t.status]}</StatusPill></div>
             <div>{PRIORITIES[t.priority]}<small>{t.owner_name || "Sin asignar"}</small></div><small>{dateTime(t.updated_at)}</small>
-          </Link></li>)}</ul>}
+          </button></li>)}</ul>}
       <div className="support-actions"><Button variant="secondary" small disabled={offset === 0} onClick={() => setOffset(o => Math.max(0, o - 50))}>Anterior</Button><Button variant="secondary" small disabled={list.data?.next_offset == null} onClick={() => setOffset(list.data!.next_offset!)}>Siguiente</Button></div>
     </div>
+    </ContextSplit>
     {creating && <CreateTicket contact={contact} conversation={conversation} close={() => setCreating(false)} saved={id => { setCreating(false); navigate(`/soporte/${id}`); }} />}
   </>;
 }

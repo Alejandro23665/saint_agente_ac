@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import {
@@ -20,6 +20,7 @@ import { useRole } from "../auth/session";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ContextSplit, SalesContextPanel } from "../components/SalesContextPanel";
 import { Modal } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { dateTime } from "../lib/format";
@@ -68,7 +69,10 @@ export function Followups() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [statusFilter, setStatusFilter] = useState<FollowupStatus | "">("");
+  const [query, setQuery] = useSearchParams();
+  const rawFilter = query.get("estado") ?? "";
+  const statusFilter = Object.prototype.hasOwnProperty.call(STATUS_LABELS, rawFilter) ? rawFilter as FollowupStatus : "";
+  const setStatusFilter = (value: string) => setQuery(value ? { estado: value } : {});
   const [ruleFilter, setRuleFilter] = useState("");
   const [channelFilter, setChannelFilter] = useState<FollowupChannel | "">("");
 
@@ -261,6 +265,42 @@ export function Followups() {
         </Alert>
       )}
 
+      <ContextSplit context={reviewJob ? (
+        <SalesContextPanel icon="chat" focusOnOpen title="Revisar seguimiento" onClose={() => setReviewJob(null)}>
+          <form onSubmit={handleApproveJob} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.9rem" }}>
+              Cliente: <strong>{reviewJob.contact_name}</strong> · Regla:{" "}
+              <strong>{reviewJob.rule_name}</strong>
+            </p>
+            <div className="fu-field">
+              <label htmlFor="fu-review-msg">Texto a enviar</label>
+              <textarea
+                id="fu-review-msg"
+                rows={4}
+                required
+                value={reviewMessage}
+                onChange={(e) => setReviewMessage(e.target.value)}
+              />
+            </div>
+            <div className="fu-actions" style={{ justifyContent: "flex-end" }}>
+              <Button type="button" variant="secondary" onClick={() => setReviewJob(null)}>
+                Cerrar
+              </Button>
+              <Button type="submit" disabled={submittingJob}>
+                {submittingJob ? "Aprobando..." : "Aprobar y programar"}
+              </Button>
+            </div>
+          </form>
+        </SalesContextPanel>
+      ) : (
+        <SalesContextPanel title="Cola de mensajes" icon="clock">
+          <p>Abre un seguimiento pendiente para revisar el mensaje antes de programarlo.</p>
+          {counts && <dl className="sales-context-facts">
+            <div><dt>Por revisar</dt><dd>{counts.pending_review}</dd></div>
+            <div><dt>Programados</dt><dd>{counts.scheduled}</dd></div>
+          </dl>}
+        </SalesContextPanel>
+      )}>
       {counts && (
         <section className="fu-kpis" aria-label="Resumen de seguimientos">
           <div className="fu-kpi">
@@ -499,6 +539,7 @@ export function Followups() {
         </div>
       )}
 
+      </ContextSplit>
       {ruleModalOpen && (
         <Modal
           title={editingRule ? "Editar regla de seguimiento" : "Nueva regla de seguimiento"}
@@ -684,34 +725,7 @@ export function Followups() {
         </Modal>
       )}
 
-      {reviewJob && (
-        <Modal title="Revisar mensaje de seguimiento" onClose={() => setReviewJob(null)}>
-          <form onSubmit={handleApproveJob} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.9rem" }}>
-              Cliente: <strong>{reviewJob.contact_name}</strong> · Regla:{" "}
-              <strong>{reviewJob.rule_name}</strong>
-            </p>
-            <div className="fu-field">
-              <label htmlFor="fu-review-msg">Texto a enviar</label>
-              <textarea
-                id="fu-review-msg"
-                rows={4}
-                required
-                value={reviewMessage}
-                onChange={(e) => setReviewMessage(e.target.value)}
-              />
-            </div>
-            <div className="fu-actions" style={{ justifyContent: "flex-end" }}>
-              <Button type="button" variant="secondary" onClick={() => setReviewJob(null)}>
-                Cerrar
-              </Button>
-              <Button type="submit" disabled={submittingJob}>
-                {submittingJob ? "Aprobando..." : "Aprobar y programar"}
-              </Button>
-            </div>
-          </form>
-        </Modal>
-      )}
+
 
       {confirmPauseAll && (
         <ConfirmDialog

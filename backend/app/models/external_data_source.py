@@ -1,9 +1,10 @@
 """Tabla external_data_sources: conexión de solo lectura a la BD propia del cliente."""
 
+import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, LargeBinary, Text
+from sqlalchemy import DateTime, ForeignKey, LargeBinary, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,6 +18,9 @@ class ExternalDataSource(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
     __tablename__ = "external_data_sources"
 
     name: Mapped[str] = mapped_column(Text)
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="CASCADE"), nullable=True
+    )
     engine: Mapped[DataSourceEngine] = mapped_column(
         pg_enum(DataSourceEngine, "data_source_engine")
     )

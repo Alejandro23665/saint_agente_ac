@@ -101,13 +101,13 @@ const GUIDES: GuideEntry[] = [
     summary:
       "Atiende chats de WhatsApp e Instagram en tiempo real, revisa el análisis IA y coordina con tu equipo.",
     steps: [
-      "Selecciona una conversación de la lista; el panel derecho muestra «Cliente» y «Análisis IA» (intención, sentimiento y resumen).",
-      "Si respondes o pulsas «Tomar», el agente IA se detiene para que atiendas tú; usa «Devolver al agente» cuando termines.",
-      "Desde el panel derecho puedes «Abrir ficha del cliente» o crear una «Nueva oportunidad» sin salir del chat.",
-      "Presiona Ctrl+K en cualquier momento para ejecutar acciones rápidas sobre la conversación abierta.",
+      "Busca por nombre o teléfono. Usa «Por responder» para ver quién espera o «Mis chats» para ver los tuyos.",
+      "Si respondes o pulsas «Tomar», el agente IA se detiene. Usa «Devolver al agente» cuando termines.",
+      "Abre «Detalles» para ver la ficha, el análisis de IA, los pedidos y las citas.",
+      "Con «Borrador con IA» puedes revisar una respuesta e insertarla antes de enviarla.",
     ],
     tips: [
-      "Si el cliente pidió dejar de recibir mensajes, la caja de respuesta se bloquea automáticamente para respetar su baja.",
+      "El texto sin enviar se conserva al cambiar de chat. Se descarta al recargar la página, cambiar de negocio o cerrar sesión.",
     ],
   },
   {
@@ -143,11 +143,11 @@ const GUIDES: GuideEntry[] = [
     id: "inicio",
     title: "Inicio de Saint",
     summary:
-      "Tu centro de control rápido para retomar conversaciones, abrir módulos frecuentes y buscar cualquier pantalla.",
+      "Saint reúne los chats por responder, los pedidos pendientes y el próximo seguimiento de tu negocio.",
     steps: [
-      "Usa la barra principal o presiona Ctrl+K en cualquier pantalla para buscar clientes, chats o módulos.",
-      "Haz clic en «Personalizar» para fijar hasta 4 accesos frecuentes en tu barra de inicio.",
-      "Retoma tus últimos chats abiertos desde «Continuar donde lo dejaste».",
+      "Revisa la acción sugerida por Saint. Abrir un pedido o un chat no modifica su estado.",
+      "Usa Ctrl+K para buscar clientes, chats o módulos. En «Personalizar» puedes fijar hasta cuatro accesos.",
+      "Abre una tarea en «Por atender» o vuelve a una conversación en «Chats recientes».",
     ],
     tips: [
       "Si en alguna pantalla necesitas una explicación detallada paso a paso, toca este botón «?» abajo a la izquierda.",

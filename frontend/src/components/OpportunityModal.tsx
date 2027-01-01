@@ -21,6 +21,7 @@ import { Modal } from "./Modal";
 export function OpportunityCreateModal({
   pipelines,
   defaultPipelineId,
+  defaultStageId,
   contactId,
   conversationId,
   defaultOrigin = "manual",
@@ -29,6 +30,7 @@ export function OpportunityCreateModal({
 }: {
   pipelines?: SalesPipeline[];
   defaultPipelineId?: string;
+  defaultStageId?: string;
   contactId?: string;
   conversationId?: string;
   defaultOrigin?: OpportunityOrigin;
@@ -48,7 +50,7 @@ export function OpportunityCreateModal({
   const list = loadedPipelines.data ?? [];
   const [pipelineId, setPipelineId] = useState(defaultPipelineId ?? "");
   const activePipeline = list.find((p) => p.id === (pipelineId || list[0]?.id)) ?? list[0];
-  const [stageId, setStageId] = useState("");
+  const [stageId, setStageId] = useState(defaultStageId ?? "");
   const [selectedContact, setSelectedContact] = useState(contactId ?? "");
   const [title, setTitle] = useState("");
   const [interestItem, setInterestItem] = useState("");

@@ -4,14 +4,15 @@
  * Acciones: tomarla (el agente IA deja de contestar), devolverla al agente,
  * asignarla (dueño y administrador) y cerrarla. Se pone al día sola con los avisos de /events.
  */
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { ApiError } from "../api/client";
 import { agentApi } from "../api/agent";
 import { remember, useSpace } from "../simple/Workspace";
 import { inboxApi } from "../api/inbox";
 import { initials, useAuth, useRole } from "../auth/session";
-import { useDashboardRefresh, useEvents } from "../layout/dashboard";
+import { useDashboard, useDashboardRefresh, useEvents } from "../layout/dashboard";
 import { dateTime, phone as formatPhone, timeAgo } from "../lib/format";
 import { CHANNEL_LABEL, contactName } from "../lib/inbox";
 import { MODE, statusOf } from "../lib/status";
@@ -41,6 +42,8 @@ type Dialog = "take" | "release" | "draft" | "assign" | "close" | "customer" | "
 
 export function ConversationPane({ id, backTo }: { id: string; backTo: string }) {
   const { session } = useAuth();
+  const { tenant } = useDashboard();
+  const allowDraft = tenant?.subscription?.bot_allowed !== false;
   const { canEdit } = useRole();
   const toast = useToast();
   const refreshDashboard = useDashboardRefresh();
@@ -52,6 +55,10 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
     typeof window !== "undefined" ? window.innerWidth >= 1280 : false,
   );
   const { scope } = useSpace();
+  const back = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (window.innerWidth <= 860) back.current?.focus({ preventScroll:true });
+  }, [id]);
   const [analysis, setAnalysis] = useState(false);
   const [suggestion, setSuggestion] = useState("");
   useEffect(() => {
@@ -84,11 +91,11 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
       if (detail.key === "cerrar") setDialog("close");
       if (detail.key === "tomar") setDialog("take");
       if (detail.key === "devolver") setDialog("release");
-      if (detail.key === "borrador" && !c.opted_out_at) setDialog("draft");
+      if (detail.key === "borrador" && allowDraft && !c.opted_out_at) setDialog("draft");
     }
     window.addEventListener("saint:action", command);
     return () => window.removeEventListener("saint:action", command);
-  }, [c, id, canEdit, acting]);
+  }, [c, id, canEdit, acting, allowDraft]);
 
   useEffect(() => {
     if (!infoOpen || window.innerWidth > 1200) return;
@@ -146,7 +153,7 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
     <div className="pane-layout" data-info-open={infoOpen ? "true" : "false"}>
       <section className="pane" aria-label="Conversación">
         <div className="pane-mobile-bar">
-          <Link state={{ showList: true }} to={backTo} className="pane-back">
+          <Link ref={back} state={{ showList: true }} to={backTo} className="pane-back">
             <Icon name="arrowLeft" size={16} /> Volver a la lista
           </Link>
           {c && (
@@ -178,11 +185,11 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
 
         {c && (
           <>
-            <div className="pane-context">
+            <div className="pane-context" data-handler={open ? c.mode : "closed"}>
               <header className="pane-head">
                 <span className="avatar">{initials(contactName(c))}</span>
                 <div className="pane-title">
-                  <h2>{contactName(c)}</h2>
+                  <h2 title={contactName(c)}>{contactName(c)}</h2>
                   <small>
                     {c.channel === "instagram"
                       ? `Instagram${c.number_phone ? ` · ${c.number_phone}` : ""}`
@@ -226,10 +233,11 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
                   {c.last_message_at ? `Último mensaje ${timeAgo(c.last_message_at)}.` : ""}
                 </p>
                 {open && (
-                  <div className="pane-actions">
+                  <div className="pane-actions" role="group" aria-label="Gestionar conversación">
                     {showTake && (
                       <Button
                         small
+                        title="Pausar al agente IA y atender personalmente"
                         onClick={() => void act("take", () => inboxApi.take(id), "Tomaste la conversación")}
                         busy={acting === "take"}
                         disabled={acting !== null}
@@ -290,6 +298,8 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
               <p className="composer-closed">El contacto solicitó dejar de recibir mensajes por este canal.</p>
             ) : open ? (
               <Composer
+                id={id}
+                prepare={allowDraft ? () => setDialog("draft") : undefined}
                 suggestion={suggestion}
                 clearSuggestion={() => setSuggestion("")}
                 botActive={c.mode === "bot"}
@@ -301,7 +311,7 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
           </>
         )}
 
-        {dialog === "draft" && open && (
+        {dialog === "draft" && open && allowDraft && !c?.opted_out_at && (
           <ConfirmDialog
             title="Preparar respuesta con IA"
             confirmLabel="Generar borrador"
@@ -315,9 +325,9 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
                   content: m.text!.slice(0, 2000),
                 }));
               if (messages.at(-1)?.role !== "user")
-                throw new Error("Se necesita un último mensaje de texto del cliente.");
+                throw new ApiError(422, "Para generar un borrador, el último mensaje de texto debe ser del cliente.");
               const result = await agentApi.simulate(messages);
-              if (result.handoff || !result.reply) throw new Error("El agente recomienda atención humana.");
+              if (result.handoff || !result.reply) throw new ApiError(422, "Saint recomienda que una persona atienda esta consulta.");
               setSuggestion(result.reply);
             }}
           >
@@ -436,10 +446,11 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
                 </div>
 
                 {!c.contact.is_group && (
-                  <>
+                  <div className="contact-actions">
                     <Button small variant="secondary" icon="team" onClick={() => setDialog("customer")}>
                       Abrir ficha del cliente
                     </Button>
+                    <Link className="btn btn-secondary btn-small" to={"/pedidos?cliente=" + c.contact.id}><Icon name="package" /> Ver pedidos</Link>
                     <Link className="btn btn-secondary btn-small" to={`/soporte?cliente=${c.contact.id}&conversacion=${c.id}`}>
                       <Icon name="help" /> Casos de soporte
                     </Link>
@@ -449,7 +460,7 @@ export function ConversationPane({ id, backTo }: { id: string; backTo: string })
                     <Button small variant="secondary" icon="plus" onClick={() => setDialog("opportunity")}>
                       Nueva oportunidad
                     </Button>
-                  </>
+                  </div>
                 )}
 
                 <details className="pane-info-record">

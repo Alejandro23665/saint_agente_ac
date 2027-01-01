@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useRef, FormEvent, useCallback, useEffect, useState } from "react";
 
 import { ApiError } from "../api/client";
 import {
@@ -11,7 +11,7 @@ import {
 } from "../api/instagramComments";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
-import { Modal } from "../components/Modal";
+import { ContextSplit, SalesContextPanel } from "../components/SalesContextPanel";
 import { useToast } from "../components/Toast";
 import { useDashboard } from "../layout/dashboard";
 import { dateTime } from "../lib/format";
@@ -31,6 +31,7 @@ export function InstagramComments() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const detailRequest = useRef(0);
   const [detail, setDetail] = useState<IgCommentDetail | null>(null);
   const [replyMode, setReplyMode] = useState<IgReplyType>("public");
   const [replyText, setReplyText] = useState("");
@@ -61,8 +62,12 @@ export function InstagramComments() {
   }, [loadAll]);
 
   async function openDetail(id: string) {
+    if (generatingDraft || sendingReply) return;
+    const request = ++detailRequest.current;
+    setDetail(null);
     try {
       const d = await instagramCommentsApi.get(id);
+      if (request !== detailRequest.current) return;
       setDetail(d);
       setReplyMode("public");
       setReplyText(d.ai_draft_text ?? "");
@@ -75,7 +80,7 @@ export function InstagramComments() {
     try {
       const updated = await instagramCommentsApi.update(commentId, { status });
       toast.show(`Estado actualizado a ${IG_COMMENT_STATUS_LABELS[status]}`);
-      if (detail?.id === commentId) setDetail(updated);
+      setDetail((current) => current?.id === commentId ? updated : current);
       await loadAll();
     } catch (err) {
       toast.show(err instanceof ApiError ? err.message : "No pudimos actualizar el estado");
@@ -145,126 +150,10 @@ export function InstagramComments() {
         </Alert>
       )}
 
-      <div className="igc-filters">
-        <select
-          aria-label="Filtrar por cuenta de Instagram"
-          value={accountFilter}
-          onChange={(e) => setAccountFilter(e.target.value)}
-        >
-          <option value="">Todas las cuentas</option>
-          {(instagram ?? []).map((acc) => (
-            <option key={acc.id} value={acc.id}>
-              {acc.username ? `@${acc.username}` : acc.id}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filtrar por estado"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as IgCommentStatus | "")}
-        >
-          <option value="">Todos los estados</option>
-          <option value="pending">Pendiente</option>
-          <option value="in_review">En revisión</option>
-          <option value="replied">Respondido</option>
-          <option value="ignored">Ignorado (interno)</option>
-        </select>
-
-        <input
-          type="date"
-          aria-label="Desde"
-          value={dateFrom}
-          onChange={(e) => setDateFrom(e.target.value)}
-        />
-        <input
-          type="date"
-          aria-label="Hasta"
-          value={dateTo}
-          onChange={(e) => setDateTo(e.target.value)}
-        />
-
-        <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: "0.88rem" }}>
-          <input
-            type="checkbox"
-            checked={onlyAttention}
-            onChange={(e) => setOnlyAttention(e.target.checked)}
-          />
-          Requiere atención
-        </label>
-      </div>
-
-      {loading ? (
-        <div className="igc-empty">Cargando comentarios de Instagram...</div>
-      ) : comments.length === 0 ? (
-        <div className="igc-empty">
-          No hay comentarios de Instagram para los filtros actuales. Asegúrate de tener el permiso{" "}
-          <code>instagram_business_manage_comments</code> / <code>instagram_manage_comments</code> y
-          el campo <code>comments</code> suscrito en tu app de Meta.
-        </div>
-      ) : (
-        <div className="igc-list">
-          {comments.map((c) => (
-            <article key={c.id} className="igc-card">
-              <div className="igc-top">
-                <div className="igc-title">
-                  <strong>{c.author_username ? `@${c.author_username}` : "Autor no disponible"}</strong>
-                  <span className={`igc-pill igc-pill--${c.status}`}>
-                    {IG_COMMENT_STATUS_LABELS[c.status]}
-                  </span>
-                  {c.account_username && <span className="igc-pill">{c.account_username}</span>}
-                  {c.private_reply_sent && (
-                    <span className="igc-pill igc-pill--private">DM privado enviado</span>
-                  )}
-                </div>
-                <div className="igc-actions">
-                  <Button variant="secondary" onClick={() => void openDetail(c.id)}>
-                    Gestionar y responder
-                  </Button>
-                  {c.status !== "ignored" && (
-                    <Button
-                      variant="ghost"
-                      onClick={() => void handleStatusChange(c.id, "ignored")}
-                    >
-                      Ignorar (interno)
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              <div className="igc-body">{c.text}</div>
-
-              <div className="igc-meta">
-                <span>Fecha: {dateTime(c.commented_at)}</span>
-                <span>
-                  Publicación:{" "}
-                  {c.media_permalink ? (
-                    <a href={c.media_permalink} target="_blank" rel="noreferrer">
-                      Ver publicación ({c.media_product_type || "IG"})
-                    </a>
-                  ) : c.media_id ? (
-                    `ID ${c.media_id} (${c.media_product_type || "sin enlace"})`
-                  ) : (
-                    "No disponible"
-                  )}
-                </span>
-                <span>Respuestas públicas: {c.public_reply_count}</span>
-              </div>
-
-              {c.last_error && (
-                <Alert kind="error" title="Último error de Meta">
-                  {c.last_error}
-                </Alert>
-              )}
-            </article>
-          ))}
-        </div>
-      )}
-
-      {detail && (
-        <Modal
+      <ContextSplit context={detail ? (
+        <SalesContextPanel key={detail.id} icon="instagram" focusOnOpen
           title={`Comentario de ${detail.author_username ? `@${detail.author_username}` : "usuario"}`}
-          onClose={() => setDetail(null)}
+          onClose={generatingDraft || sendingReply ? undefined : () => { detailRequest.current++; setDetail(null); }}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div className="igc-body">{detail.text}</div>
@@ -394,8 +283,126 @@ export function InstagramComments() {
               </div>
             )}
           </div>
-        </Modal>
+        </SalesContextPanel>
+      ) : <SalesContextPanel title="Contexto de publicación" icon="instagram"><p>Selecciona un comentario para consultar la publicación, revisar respuestas y preparar un borrador.</p></SalesContextPanel>}>
+      <div className="igc-filters">
+        <select
+          aria-label="Filtrar por cuenta de Instagram"
+          value={accountFilter}
+          onChange={(e) => setAccountFilter(e.target.value)}
+        >
+          <option value="">Todas las cuentas</option>
+          {(instagram ?? []).map((acc) => (
+            <option key={acc.id} value={acc.id}>
+              {acc.username ? `@${acc.username}` : acc.id}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filtrar por estado"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as IgCommentStatus | "")}
+        >
+          <option value="">Todos los estados</option>
+          <option value="pending">Pendiente</option>
+          <option value="in_review">En revisión</option>
+          <option value="replied">Respondido</option>
+          <option value="ignored">Ignorado (interno)</option>
+        </select>
+
+        <input
+          type="date"
+          aria-label="Desde"
+          value={dateFrom}
+          onChange={(e) => setDateFrom(e.target.value)}
+        />
+        <input
+          type="date"
+          aria-label="Hasta"
+          value={dateTo}
+          onChange={(e) => setDateTo(e.target.value)}
+        />
+
+        <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: "0.88rem" }}>
+          <input
+            type="checkbox"
+            checked={onlyAttention}
+            onChange={(e) => setOnlyAttention(e.target.checked)}
+          />
+          Requiere atención
+        </label>
+      </div>
+
+      {loading ? (
+        <div className="igc-empty">Cargando comentarios de Instagram...</div>
+      ) : comments.length === 0 ? (
+        <div className="igc-empty">
+          No hay comentarios de Instagram para los filtros actuales. Asegúrate de tener el permiso{" "}
+          <code>instagram_business_manage_comments</code> / <code>instagram_manage_comments</code> y
+          el campo <code>comments</code> suscrito en tu app de Meta.
+        </div>
+      ) : (
+        <div className="igc-list">
+          {comments.map((c) => (
+            <article key={c.id} className="igc-card">
+              <div className="igc-top">
+                <div className="igc-title">
+                  <strong>{c.author_username ? `@${c.author_username}` : "Autor no disponible"}</strong>
+                  <span className={`igc-pill igc-pill--${c.status}`}>
+                    {IG_COMMENT_STATUS_LABELS[c.status]}
+                  </span>
+                  {c.account_username && <span className="igc-pill">{c.account_username}</span>}
+                  {c.private_reply_sent && (
+                    <span className="igc-pill igc-pill--private">DM privado enviado</span>
+                  )}
+                </div>
+                <div className="igc-actions">
+                  <Button variant="secondary" aria-expanded={detail?.id === c.id} disabled={generatingDraft || sendingReply} onClick={() => void openDetail(c.id)}>
+                    Gestionar y responder
+                  </Button>
+                  {c.status !== "ignored" && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => void handleStatusChange(c.id, "ignored")}
+                    >
+                      Ignorar (interno)
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="igc-body">{c.text}</div>
+
+              <div className="igc-meta">
+                <span>Fecha: {dateTime(c.commented_at)}</span>
+                <span>
+                  Publicación:{" "}
+                  {c.media_permalink ? (
+                    <a href={c.media_permalink} target="_blank" rel="noreferrer">
+                      Ver publicación ({c.media_product_type || "IG"})
+                    </a>
+                  ) : c.media_id ? (
+                    `ID ${c.media_id} (${c.media_product_type || "sin enlace"})`
+                  ) : (
+                    "No disponible"
+                  )}
+                </span>
+                <span>Respuestas públicas: {c.public_reply_count}</span>
+              </div>
+
+              {c.last_error && (
+                <Alert kind="error" title="Último error de Meta">
+                  {c.last_error}
+                </Alert>
+              )}
+            </article>
+          ))}
+        </div>
       )}
+
+
+      </ContextSplit>
     </main>
   );
 }

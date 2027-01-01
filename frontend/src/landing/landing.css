@@ -20,7 +20,7 @@
   transition: background var(--t-med), box-shadow var(--t-med);
 }
 .lp-nav[data-solid=true] {
-  background: rgb(255 255 255 / 94%); backdrop-filter: blur(16px);
+  background: rgb(255 255 255 / 97%); backdrop-filter: blur(16px);
   box-shadow: 0 1px 0 var(--line), var(--shadow-xs);
 }
 .lp-nav-inner, .lp-access, .lp-nav nav, .lp-actions, .lp-between, .lp-bar, .lp-root footer,
@@ -480,3 +480,9 @@
   .lp-hint-lower-left { bottom: 5%; left: 3%; }
   .lp-hint-lower-right { bottom: 5%; right: 3%; }
 }
+
+.lp-choices { display:flex; align-items:center; justify-content:center; gap:24px; flex-wrap:wrap; margin-top:26px }
+.lp-choices > a:not(.lp-action),.lp-model-info summary { color:var(--navy); font-weight:700; cursor:pointer; padding:12px 0; text-underline-offset:5px }
+.lp-model-info summary { text-align:center; padding:24px; background:var(--surface) }
+.lp-copy .lp-choices .lp-action { margin:0 }
+@media(max-width:600px) { .lp-choices { flex-direction:column; gap:4px } }

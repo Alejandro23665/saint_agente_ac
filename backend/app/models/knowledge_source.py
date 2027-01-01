@@ -15,11 +15,14 @@ class KnowledgeSource(UUIDPrimaryKey, TenantOwned, Timestamps, Base):
     __tablename__ = "knowledge_sources"
     __table_args__ = (
         # El mismo archivo subido dos veces por el mismo negocio choca aquí.
-        UniqueConstraint("tenant_id", "checksum"),
+        UniqueConstraint("agent_id", "checksum"),
         Index("ix_knowledge_sources_tenant_id_status", "tenant_id", "status"),
     )
 
     title: Mapped[str] = mapped_column(Text)
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="CASCADE"), nullable=True
+    )
     source_type: Mapped[KnowledgeSourceType] = mapped_column(
         pg_enum(KnowledgeSourceType, "knowledge_source_type")
     )

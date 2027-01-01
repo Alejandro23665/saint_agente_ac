@@ -9,6 +9,7 @@ import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState, Spinner, StatusPill } from "../components/Feedback";
 import { SelectField, Switch, TextArea, TextField } from "../components/Field";
+import { ContextSplit, SalesContextPanel } from "../components/SalesContextPanel";
 import { Modal } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { DAYS } from "../lib/hours";
@@ -228,11 +229,11 @@ function DetailPanel({ id, settings, services, close, changed }: { id: string; s
       const updated = await agendaApi.status(a.id, confirm, a.updated_at); detail.setData(updated); changed(); toast.success("Cita actualizada");
     }}>El estado cambiará a «{APPOINTMENT_STATES[confirm]}». No se enviarán mensajes automáticamente.</ConfirmDialog>;
   return <>
-    <Modal title="Detalle de cita" wide onClose={close}>
+    <SalesContextPanel title={a?.service_name ?? "Detalle de cita"} icon="calendar" onClose={close} focusOnOpen>
       {detail.loading && <Spinner label="Cargando cita" />}
       <ErrorNotice error={detail.error} />
       {a && <div className="stack">
-        <div className="agenda-line"><h2>{a.service_name}</h2><StatusPill tone={statusTone(a.status)}>{APPOINTMENT_STATES[a.status]}</StatusPill></div>
+        <StatusPill tone={statusTone(a.status)}>{APPOINTMENT_STATES[a.status]}</StatusPill>
         <p><strong>{when(a.starts_at, a.timezone)}</strong> – {when(a.ends_at, a.timezone, true)} · {a.timezone}</p>
         <Link to={`/clientes/${a.contact_id}`}>{a.contact_name}</Link>
         {a.conversation_id && thread.data?.id === a.conversation_id && <Link to={`/${thread.data.status === "closed" ? "historial" : "bandeja"}/${a.conversation_id}`}>Abrir conversación vinculada</Link>}
@@ -249,7 +250,7 @@ function DetailPanel({ id, settings, services, close, changed }: { id: string; s
           {e.kind === "rescheduled" && <span>{when(String((e.details.before as Record<string, unknown>).starts_at), String((e.details.before as Record<string, unknown>).timezone))} → {when(String((e.details.after as Record<string, unknown>).starts_at), String((e.details.after as Record<string, unknown>).timezone))}</span>}
         </li>)}</ul>
       </div>}
-    </Modal>
+    </SalesContextPanel>
 
   </>;
 }
@@ -287,7 +288,13 @@ export function Agenda() {
     {config && !config.enabled && <Alert kind="info" title="Agenda sin disponibilidad habilitada">Configura y activa la disponibilidad para reservar. Las citas existentes se mantienen.</Alert>}
     {tab === "availability" && config && <Availability config={config} saved={settings.setData} />}
     {tab === "services" && config && services.data && <Services services={services.data} editable={config.can_edit} reload={reloadServices} />}
-    {tab === "appointments" && <section className="agenda-panel stack">
+    {tab === "appointments" && <ContextSplit context={selected && config && services.data
+      ? <DetailPanel key={selected} id={selected} settings={config} services={services.data} close={() => setSelected("")} changed={() => void list.reload()} />
+      : config && <SalesContextPanel title={config.enabled ? "Agenda de tu negocio" : "Habilita las reservas"} icon="calendar">
+        <p>{config.enabled ? "Selecciona una cita para consultar su horario, cliente e historial." : "Activa un horario disponible para que tu equipo pueda reservar citas."}</p>
+        {config.can_edit && <Button variant="secondary" onClick={() => setTab("availability")}>Configurar disponibilidad</Button>}
+      </SalesContextPanel>}>
+      <section className="agenda-panel stack">
       {(contact || conversation) && <div className="agenda-line"><strong>Mostrando citas vinculadas al cliente{conversation ? " y conversación" : ""}</strong><Button variant="ghost" small onClick={() => reset(() => setParams({}))}>Ver todas</Button></div>}
       <div className="agenda-grid">
         <SelectField label="Periodo" value={period} onChange={e => reset(() => setPeriod(e.target.value))}><option value="upcoming">Próximas</option><option value="past">Pasadas</option><option value="all">Todas</option></SelectField>
@@ -300,15 +307,15 @@ export function Agenda() {
       {list.loading && <Spinner label="Cargando citas" />}
       <ErrorNotice error={list.error} />
       {!list.loading && !list.error && !list.data?.items.length && <EmptyState icon="calendar" title="No hay citas en este periodo">Las citas aparecerán aquí al reservar un espacio.</EmptyState>}
-      {list.data?.items.map(a => <button key={a.id} type="button" className="agenda-appointment" onClick={() => setSelected(a.id)}>
+      {list.data?.items.map(a => <button key={a.id} type="button" className="agenda-appointment" aria-expanded={selected === a.id} onClick={() => setSelected(a.id)}>
         <span><strong>{a.service_name}</strong><small>{a.contact_name}</small></span>
         <span>{when(a.starts_at, a.timezone)}<small>{a.timezone}</small></span>
         <StatusPill tone={statusTone(a.status)}>{APPOINTMENT_STATES[a.status]}</StatusPill>
         <span className="agenda-chevron" aria-hidden="true">›</span>
       </button>)}
       <Actions><Button variant="secondary" small disabled={!offset || list.loading} onClick={() => setOffset(Math.max(0, offset - 50))}>Anterior</Button><Button variant="secondary" small disabled={list.data?.next_offset == null || list.loading} onClick={() => setOffset(list.data!.next_offset!)}>Siguiente</Button></Actions>
-    </section>}
+      </section>
+    </ContextSplit>}
     {creating && config && services.data && <ScheduleModal settings={config} services={services.data} contact={contact} conversation={conversation} close={() => setCreating(false)} saved={a => { void list.reload(); setSelected(a.id); toast.success(a.status === "confirmed" ? "Cita confirmada" : "Cita registrada"); }} />}
-    {selected && config && services.data && <DetailPanel key={selected} id={selected} settings={config} services={services.data} close={() => setSelected("")} changed={() => void list.reload()} />}
   </main>;
 }

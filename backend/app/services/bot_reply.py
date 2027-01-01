@@ -160,6 +160,10 @@ async def answer_conversation(
         pending_ids, fresh = check
         conversation = await session.get(Conversation, conversation_id)
         tenant = await session.get(Tenant, tenant_id)
+        agent = await agents.ensure_active_agent(session, tenant_id)
+        if not agent.is_active:
+            await _mark_processed(session, pending_ids)
+            return ReplyResult(ReplyOutcome.NOT_BOT)
         open_now = hours.is_open(tenant.business_hours, tenant.timezone, datetime.now(UTC))
         after_hours = (tenant.business_hours or {}).get("after_hours_message")
         if any(
@@ -173,7 +177,9 @@ async def answer_conversation(
             for message in fresh
         ):
             _handoff(
-                session, conversation, HandoffReason.CUSTOMER_REQUEST,
+                session,
+                conversation,
+                HandoffReason.CUSTOMER_REQUEST,
                 note="El cliente solicitó atención humana.",
             )
             acknowledgement = agents.HANDOFF_MESSAGE if open_now else after_hours
@@ -189,7 +195,7 @@ async def answer_conversation(
         contact = await session.get(Contact, conversation.contact_id)
         instance = await session.get(ChannelInstance, conversation.channel_instance_id)
         channel_name = instance.channel.value if instance else Channel.WHATSAPP.value
-        agent_for_rules = await agents.get_agent(session, conversation)
+        agent_for_rules = agent
         rule_ctx = await rules.build_inbound_context(
             session,
             tenant=tenant,
@@ -239,8 +245,8 @@ async def answer_conversation(
             reply_text = (
                 "No pude leer uno de los archivos que enviaste. Reenvíalo o escribe aquí "
                 "la información para que podamos ayudarte."
-                if attachment_failed else
-                "Recibí la imagen del comprobante. El equipo debe verificar el pago."
+                if attachment_failed
+                else "Recibí la imagen del comprobante. El equipo debe verificar el pago."
             )
             reply_id = await queue_text(
                 session, conversation_id, reply_text, sender_type=SenderType.BOT
@@ -274,7 +280,6 @@ async def answer_conversation(
             )
             await _mark_processed(session, pending_ids)
             return ReplyResult(ReplyOutcome.REPLIED, reply_id)
-        agent = await agents.get_agent(session, conversation)
         agent_id, agent_version = agent.id, agent.current_version
         model, agent_prompt = agent.model, agent.system_prompt
         agent_name, agent_tone = agent.name, agent.tone
@@ -290,7 +295,7 @@ async def answer_conversation(
         catalog_items = list(
             await session.scalars(
                 select(CatalogItem)
-                .where(CatalogItem.tenant_id == tenant_id)
+                .where(CatalogItem.tenant_id == tenant_id, CatalogItem.agent_id == agent.id)
                 .order_by(CatalogItem.is_active.desc(), CatalogItem.name.asc())
                 .limit(120)
             )
@@ -305,7 +310,9 @@ async def answer_conversation(
         history = await agents.build_history(session, conversation_id)
         question = "\n".join(agents.message_content(message) for message in fresh)[-24_000:]
         memory = await conversation_intelligence.relevant_memory(
-            session, conversation, agents.message_content(fresh[-1]),
+            session,
+            conversation,
+            agents.message_content(fresh[-1]),
         )
         # Lo que salga del negocio después de este momento hace inútil la respuesta.
         snapshot_at = await session.scalar(select(func.clock_timestamp()))
@@ -321,7 +328,9 @@ async def answer_conversation(
 
     # 2) Se busca el conocimiento del negocio (RAG) y la IA escribe la respuesta.
     try:
-        chunks = await knowledge.retrieve(tenant_id, question, embedder=embedder, factory=factory)
+        chunks = await knowledge.retrieve(
+            tenant_id, question, embedder=embedder, agent_id=agent_id, factory=factory
+        )
     except Exception:  # noqa: BLE001 — un fallo en RAG jamás debe dejar al cliente sin respuesta
         logger.warning("Conversación %s: error buscando conocimiento (RAG)", conversation_id)
         chunks = []
@@ -412,6 +421,15 @@ async def answer_conversation(
             await _mark_processed(session, pending_ids)
             return ReplyResult(ReplyOutcome.NOT_BOT if not answered else ReplyOutcome.NOTHING)
 
+        current_agent = await agents.ensure_active_agent(session, tenant_id)
+        if not current_agent.is_active:
+            run.status = LLMRunStatus.DISCARDED
+            await _mark_processed(session, pending_ids)
+            return ReplyResult(ReplyOutcome.NOT_BOT)
+        if current_agent.id != agent_id:
+            run.status = LLMRunStatus.DISCARDED
+            return ReplyResult(ReplyOutcome.WAIT, wait_seconds=0.5)
+
         if newer:
             run.status = LLMRunStatus.DISCARDED
             logger.info("Conversación %s: respuesta descartada, llegaron mensajes", conversation_id)
@@ -425,8 +443,12 @@ async def answer_conversation(
         )
         if failure is None and agenda_tool:
             answer = await agenda_ai.execute(
-                session, tenant, conversation, agenda_tool,
-                reply.tool_input or {}, last_customer_text,
+                session,
+                tenant,
+                conversation,
+                agenda_tool,
+                reply.tool_input or {},
+                last_customer_text,
             )
             await session.flush()
             reply_id = await queue_text(
@@ -475,8 +497,10 @@ async def answer_conversation(
 
         await session.flush()
         reply_id = await queue_text(
-            session, conversation_id, agenda_ai.guard_free_text(reply.text),
-            sender_type=SenderType.BOT
+            session,
+            conversation_id,
+            agenda_ai.guard_free_text(reply.text),
+            sender_type=SenderType.BOT,
         )
         await session.execute(
             update(Message).where(Message.id == reply_id).values(llm_run_id=run.id)

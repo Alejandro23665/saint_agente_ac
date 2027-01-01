@@ -1,3 +1,4 @@
+import { DraftStatus } from "./ReplyDrafts";
 import { Link } from "react-router-dom";
 
 import type { Conversation } from "../api/types";
@@ -25,6 +26,7 @@ export function ConversationRow({
     <Link
       to={{ pathname: `${base}/${c.id}`, search }}
       className={selected ? "conv-row conv-row-selected" : "conv-row"}
+      data-waiting={c.status === "open" && (c.needs_followup || c.waiting_reply) || undefined}
       aria-current={selected ? "true" : undefined}
     >
       <span className="avatar">{initials(contactName(c))}</span>
@@ -35,6 +37,7 @@ export function ConversationRow({
         </span>
         <span className={c.waiting_reply ? "conv-preview conv-preview-waiting" : "conv-preview"}>{previewText(c)}</span>
         <span className="conv-tags">
+          {c.status === "open" && !c.opted_out_at && <DraftStatus id={c.id}/>}
           <ChannelBadge channel={c.channel} />
           <StatusPill tone={mode.tone}>{mode.label}</StatusPill>
           {c.status === "closed" && <StatusPill tone="muted">Cerrada</StatusPill>}

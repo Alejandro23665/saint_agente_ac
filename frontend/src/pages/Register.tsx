@@ -173,7 +173,7 @@ export function Register() {
         <h1>Crea tu cuenta</h1>
         <div className="access-info">
           <strong>{trial ? `Prueba gratis · ${trial}` : "Prueba gratuita de Saint"}</strong>
-          <p>Empieza al crear tu negocio. Cuando termina, las respuestas automáticas se pausan hasta que actives un plan.</p>
+          <p>Primero crea tu cuenta. La prueba comienza al configurar tu negocio. Al terminar, las respuestas automáticas se pausan hasta que actives un plan.</p>
         </div>
       </div>
 

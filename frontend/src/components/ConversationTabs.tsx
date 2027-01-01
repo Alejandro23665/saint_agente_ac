@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "./Button";
-import { Icon } from "./Icon";
+import { SlidersHorizontal } from "lucide-react";
 import { Modal } from "./Modal";
 import { NavLink } from "react-router-dom";
 
@@ -31,7 +31,7 @@ export function ConversationTools({ count, clear, children }: {
       <button type="button" className="btn-icon inbox-toggle" title={label}
         aria-label={count ? `${label} (${count})` : label}
         aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-        <Icon name="search" size={18} />
+        <SlidersHorizontal size={18} aria-hidden="true" />
         {count > 0 && <span className="inbox-count">{count}</span>}
       </button>
       {open && (

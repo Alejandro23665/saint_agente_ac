@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
+import { businessTime } from "../simple/HomeOverview";
 import { App } from "../App";
 import { storeSession } from "../api/client";
 import { SessionProvider } from "../auth/session";
@@ -20,12 +21,13 @@ function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 
-function fakeApi(counts: unknown) {
+function fakeApi(counts: unknown, responses: Record<string, unknown> = {}) {
   const urls: string[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = String(input);
     urls.push(url);
     const path = new URL(url, "http://x").pathname;
+    if (path in responses) return json(200, responses[path]);
     if (path === "/auth/refresh") return json(200, SESSION);
     if (path === "/events") return new Response(null, { status: 503 });
     if (path === "/conversations/counts") return json(200, counts);
@@ -122,4 +124,60 @@ test("Inicio sin conversaciones permite buscar y personalizar accesos con teclad
   pin.focus();
   await user.keyboard(" {Escape}");
   expect(home.getByRole("link", { name: "Control de calidad" })).toHaveAttribute("href", "/calidad");
+});
+
+test("los pedidos se abren desde inicio y las dos navegaciones", async () => {
+  fakeApi({ open: 4, waiting: 2, human: 0, mine: 0 });
+  render(<MemoryRouter><SessionProvider><ToastProvider><App /></ToastProvider></SessionProvider></MemoryRouter>);
+  const main = within(await screen.findByRole("main"));
+  expect(main.getByRole("link", { name: /Pedidos pendientes/ })).toHaveAttribute("href", "/pedidos?estado=pending");
+  for (const name of ["Secciones", "Navegación rápida"]) {
+    expect(within(screen.getByRole("navigation", { name })).getByRole("link", {name: "Pedidos"})).toHaveAttribute("href", "/pedidos");
+  }
+  await userEvent.click(main.getByRole("link", { name: /Pedidos pendientes/ }));
+  expect(await screen.findByLabelText("Filtrar pedidos por estado")).toHaveValue("pending");
+  expect(await screen.findByText("No hay pedidos con este filtro.")).toBeVisible();
+});
+
+test("el horizonte usa la hora del negocio y contempla el cambio de fecha", () => {
+  const instant = new Date("2026-03-01T02:30:00Z");
+  expect(businessTime(instant, "America/Caracas")).toMatchObject({ period:"night", day:"2026-02-28" });
+  expect(businessTime(instant, "Asia/Tokyo").period).toBe("morning");
+  expect(businessTime(instant, "Australia/Sydney").period).toBe("afternoon");
+  expect(() => businessTime(instant, "zona-desconocida")).not.toThrow();
+});
+
+test("el resumen prioriza al cliente en espera y muestra consumo y pagos por separado", async () => {
+  const day = businessTime(new Date(), "America/Caracas").day;
+  fakeApi({ open:1, waiting:1 }, {
+    "/tenant": { ...TENANT, timezone:"America/Caracas" },
+    "/usage": { tracking_since:day, days:[{day, ai_replies:4, inbound_messages:7}] },
+    "/conversations": [{id:"chat-1", status:"open", contact:{name:"Marta"}, waiting_reply:true, last_message:{text:"¿Queda pan?"}}],
+    "/orders": [{id:"o1", order_number:"PV-9", contact_name:"Diego", payment_confirmed:true, total:"75", currency:"USD"}],
+  });
+  render(<MemoryRouter><SessionProvider><ToastProvider><App /></ToastProvider></SessionProvider></MemoryRouter>);
+  const main = within(await screen.findByRole("main"));
+  expect(await main.findByRole("link", {name:"Responder a Marta"})).toHaveAttribute("href", "/bandeja/chat-1?waiting=1");
+  expect(await main.findByText("Hoy recibiste 7 mensajes y Saint generó 4 respuestas.")).toBeVisible();
+  expect(main.getByRole("progressbar", {name:"Pedidos con pago verificado"})).toHaveValue(1);
+  expect(main.getByRole("link", {name:/Diego/})).toHaveAttribute("href","/pedidos?estado=pending&pedido=o1");
+});
+
+test("el equipo de atención no consulta el consumo y puede revisar un pedido concreto", async () => {
+  const member = { ...TENANT, role:"agent" };
+  const urls = fakeApi({ open:0, waiting:0 }, {
+    "/auth/refresh": { ...SESSION, active_tenant:member, tenants:[member] },
+    "/orders": ["PV-3","PV-4"].map((order_number, i) => ({
+      id:"id-"+i, order_number, status:"pending", contact_name:"Diego", payment_confirmed:false,
+      total:"75", currency:"USD", items_snapshot:[],
+    })),
+  });
+  render(<MemoryRouter><SessionProvider><ToastProvider><App /></ToastProvider></SessionProvider></MemoryRouter>);
+  const link = await screen.findByRole("link", {name:"Revisar pedido PV-3"});
+  expect(urls.some(url => url.startsWith("/usage"))).toBe(false);
+  await userEvent.click(link);
+  expect(await screen.findByText("PV-3")).toBeVisible();
+  expect(screen.queryByText("PV-4")).toBeNull();
+  await userEvent.click(screen.getByRole("link",{name:"Ver todos los pedidos"}));
+  expect(await screen.findByText("PV-4")).toBeVisible();
 });

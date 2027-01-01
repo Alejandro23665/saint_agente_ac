@@ -96,8 +96,8 @@ test("renombra y elimina etiquetas desde la configuración de clientes", async (
   renderApp("/clientes");
   const user = userEvent.setup();
 
-  // Verifica que el acceso a Clientes también existe en la navegación inferior móvil.
-  const nav = await screen.findByRole("navigation", { name: "Navegación rápida" });
+  // Verifica que el acceso a Clientes también existe en el menú de secciones.
+  const nav = await screen.findByRole("navigation", { name: "Secciones" });
   expect(within(nav).getByRole("link", { name: "Clientes" })).toHaveAttribute("href", "/clientes");
 
   await user.click(await screen.findByRole("button", { name: "Etiquetas y campos" }));

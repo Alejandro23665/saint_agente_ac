@@ -1,0 +1,113 @@
+/* Shared workspace, kept separate from the public site and login. */
+.simple-shell.studio { background:var(--mist); --rail:236px; }
+.studio[data-compact] { --rail:76px }
+.saint-rail { display:none }
+@media(min-width: 1000px) {
+  .studio { padding-left:var(--rail) }
+  .saint-rail { display:block; position:fixed; inset:0 auto 0 0; width:var(--rail); padding:12px 12px 24px;
+    background:var(--surface); border-right:1px solid var(--line); overflow-y:auto; scrollbar-width:thin; z-index:32 }
+  .saint-rail :is(a,button) { display:flex; width:100%; align-items:center; gap:11px; padding:0 11px; height:38px;
+    color:var(--ink-secondary); font:550 13.5px var(--font-text); background:none; border:none; border-radius:10px; cursor:pointer; text-decoration:none; transition:background .16s, color .16s, box-shadow .16s }
+  .saint-rail :is(a,button) svg { flex:none }
+  .saint-rail a:hover,.saint-rail button:hover { background:var(--surface-hover); color:var(--ink) }
+  .saint-rail a.active { background:var(--ice); color:var(--intense); font-weight:700 }
+  .saint-rail b { margin-left:auto; padding:2px 6px; border-radius:999px; color:var(--on-accent); background:var(--intense); font-size:11px; font-weight:700 }
+  [data-compact] .saint-rail :is(strong,span) { display:none }
+  [data-compact] .saint-rail .rail-group + .rail-group { border-top:1px solid var(--line); margin-top:8px; padding-top:8px }
+  .studio .simple-brand-group .btn-icon { display:none }
+  .studio .simple-brand-group { flex:0 1 auto }
+}
+.studio .simple-header { border-bottom:1px solid var(--line); box-shadow:none }
+.studio .simple-header-inner { gap:12px }
+.studio .global-find { flex:0 1 410px; min-width:0; white-space:nowrap; overflow:hidden }
+.studio .simple-outlet { min-width:0 }
+.studio main.page,.studio .co-page { width:100%; max-width:1320px; margin-inline:auto; padding:clamp(16px,2.5vw,36px) }
+.studio :is(.page-head,.co-header,.pipe-header) h1,.studio .today h1 { color:var(--navy); font:700 clamp(24px,2.2vw,31px)/1.22 var(--font-title); letter-spacing:-.035em; margin:0 }
+.studio :is(.card,.co-card,.pipe-column,.account-card,.simple-checklist-card) { border:1px solid var(--line); background:var(--surface); border-radius:var(--ab-radius); box-shadow:none; color:var(--ink) }
+.studio .page > section.card:has(.empty) { max-width:960px; margin-inline:0 }
+.studio :is(.co-card,.account-card,.pipe-card):hover { border-color:var(--line-strong); background:var(--surface-hover) }
+.studio .today { --home-width:min(1120px,100% - clamp(32px,6vw,88px)); display:flex; flex-direction:column; padding-block:30px 92px }
+.today-head { width:var(--home-width); margin-inline:auto; display:flex; gap:18px; align-items:center; justify-content:space-between; order:-2 }
+.today-find { display:flex; align-items:center; gap:12px; background:var(--surface); border:1px solid var(--line-strong); border-radius:12px; padding:12px 16px; color:var(--ink-secondary); font:500 14px var(--font-text); cursor:pointer }
+.today-find kbd { margin-left:22px; background:var(--mist); padding:4px 6px; border-radius:5px }
+.studio .today > section { margin-top:24px }
+
+.studio .home-shortcuts { background:var(--surface); border:1px solid var(--line); border-radius:16px; overflow:hidden }
+.studio .today h2 { color:var(--ink); font:650 17px var(--font-title) }
+.studio .work-status { margin-top:22px; flex-wrap:wrap }
+.studio .inbox-filters { gap:12px; padding:18px; background:var(--surface) }
+.studio .inbox-filters h1 { color:var(--ink); margin:0; font:650 21px var(--font-title) }
+.studio .conv-row { border-radius:12px; margin:2px 6px; width:calc(100% - 12px) }
+.studio .conv-row[aria-current],.studio .conv-row-selected { background:var(--ice); box-shadow:inset 3px 0 var(--intense) }
+.studio .pane-info { background:var(--surface); border-left:1px solid var(--line) }
+.studio .co-card { padding:20px }
+.studio .co-pill[data-paid] { background:var(--warn-bg); color:var(--warn) }
+.studio .co-pill[data-paid="true"] { background:var(--success-bg); color:var(--success) }
+.studio .co-header,.studio .co-card-top { gap:12px; flex-wrap:wrap }
+.studio .co-card select { max-width:100%; min-height:40px }
+.studio .simple-bottom-nav button { display:grid; justify-items:center; align-content:center; gap:4px; background:none; border:0; font:600 12px var(--font-text); color:var(--ink-secondary); cursor:pointer }
+@media(max-width: 900px) {
+  .today-find kbd { display:none }
+}
+@media(max-width: 700px) {
+  .studio:not([data-workspace]) .simple-outlet { padding-bottom:calc(72px + env(safe-area-inset-bottom)) }
+  .today-head { align-items:stretch; flex-direction:column; gap:12px }
+  .studio .today { padding-block:18px 56px }
+  .studio .today > section { margin-top:16px }
+  .studio .simple-bottom-nav :is(a,button) { min-height:44px }
+  .studio .co-card { padding:14px }
+}
+@media print { .saint-rail { display:none } .studio { padding-left:0 } }
+
+.studio .pipe-board.pipe-flat { display:grid; grid-template-columns:minmax(0,1fr); overflow:visible; gap:16px }
+.pipe-flat > div { width:100%; min-width:0; max-width:none; max-height:none }
+.pipe-flat .pipe-cards { max-height:none; overflow:visible }
+@media(min-width:1050px) {
+  .pipe-flat .pipe-card { display:flex; align-items:center; gap:14px; flex-wrap:wrap }
+  .pipe-flat .pipe-card-top { flex:1 1 230px }
+}
+
+.studio :is(.cp-page,.fu-page,.analytics-page,.agenda-page) { max-width:1320px; width:100%; margin-inline:auto; padding:clamp(16px,2.5vw,36px); color:var(--ink) }
+.studio :is(.cp-header,.fu-header,.analytics-card-head,.page-head-row) { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px }
+.studio :is(.cp-header,.fu-header,.analytics-card-head) h1 { font:700 clamp(23px,2vw,30px)/1.25 var(--font-title); color:var(--navy); letter-spacing:-.03em }
+.studio :is(.cp-header,.fu-header,.co-header,.page-head,.analytics-card-head) p { color:var(--ink-secondary); max-width:68ch; line-height:1.55 }
+.studio :is(.cp-card,.fu-card,.fu-kpi,.analytics-card,.analytics-filters,.agenda-panel,.agenda-appointment,.pipe-card,.crm-client-row) {
+  border:1px solid var(--line); box-shadow:none; background:var(--surface); border-radius:14px; color:var(--ink)
+}
+.studio :is(.co-tabs,.cp-tabs,.fu-tabs,.subnav-pills) { gap:6px; overflow-x:auto; scrollbar-width:thin; padding:4px 0 }
+.studio :is(.co-tab,.cp-tab,.fu-tab,.subnav-pill) { min-height:40px; white-space:nowrap; border-radius:10px; border:1px solid transparent; padding:9px 14px; color:var(--ink-secondary); background:transparent }
+.studio :is(.co-tab,.cp-tab,.fu-tab,.subnav-pill):is(.active,[aria-selected=true]) { color:var(--intense); background:var(--ice); border-color:var(--ice-strong) }
+.studio :is(.crm-list,.account-cards) { gap:12px }
+.studio .crm-client-row { padding:16px; margin-bottom:6px }
+.studio :is(.crm-client-row,.agenda-appointment,.account-card):hover { background:var(--surface-hover); border-color:var(--intense) }
+.studio .customer-actions { margin:14px 0; flex-wrap:wrap }
+.studio :is(.account-card-icon,.avatar) { background:var(--ice); color:var(--intense) }
+.studio .agent-test { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:22px; margin-bottom:20px; background:var(--ice); border-radius:16px; flex-wrap:wrap }
+.studio .agent-test h2 { font:650 18px var(--font-title); color:var(--navy); margin:0 }
+.studio .agent-test p { margin:6px 0 0; color:var(--ink-secondary) }
+.studio :is(.analytics-table,.matrix) th { font-size:13px; background:var(--mist); color:var(--ink-secondary) }
+.studio :is(.analytics-table,.matrix) td { font-variant-numeric:tabular-nums; border-color:var(--line-subtle) }
+.studio :is(.analytics-table,.matrix) tbody tr:hover { background:var(--surface-hover) }
+@media(min-width:1000px) { .studio .page-guide-dock { left:calc(var(--rail) + 12px) } }
+@media(max-width:700px) { .studio :is(.cp-header,.fu-header,.co-header,.analytics-card-head) { align-items:stretch; flex-direction:column } }
+
+.studio .co-meta strong { font-variant-numeric:tabular-nums; color:var(--ink) }
+.studio .simple-checklist-card { padding:20px; margin-inline:auto }
+.studio .simple-checklist-head { gap:12px; flex-wrap:wrap }
+.studio .simple-checklist-head p { color:var(--ink-secondary) }
+.studio .simple-check-row { color:var(--ink); background:var(--surface); border-color:var(--line) }
+.studio .simple-check-copy strong { color:var(--ink) }
+.studio .simple-check-copy small { color:var(--ink-secondary) }
+.studio .simple-check-row:hover { background:var(--surface-hover) }
+.studio .home-shortcuts > * { color:var(--ink-secondary) }
+.studio .home-shortcuts .home-inbox { color:var(--intense) }
+.studio :is(.inbox,.pane-layout,.inbox-list) { min-height:0 }
+.studio :focus-visible,.lp-choices a:focus-visible { outline:3px solid var(--intense); outline-offset:3px }
+@media (max-width:700px) {
+  .studio .simple-checklist-card { padding:14px }
+  .studio .simple-checklist-head { align-items:flex-start }
+  .studio .today .work-status { font-size:13px }
+  .studio .simple-icon-btn { min-height:40px }
+  .studio .global-find { flex:0 0 auto }
+}
+@media(prefers-reduced-motion:reduce) { .studio *,.lp-choices * { transition:none !important } }

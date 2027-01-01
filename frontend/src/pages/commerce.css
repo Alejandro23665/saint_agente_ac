@@ -167,9 +167,12 @@
   padding: 7px 10px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: var(--bg);
+  background-color: var(--bg);
   color: var(--text);
   font: inherit;
+}
+.co-field select {
+  padding-right: 34px;
 }
 
 .co-line-row {

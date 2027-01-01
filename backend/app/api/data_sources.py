@@ -7,7 +7,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
-from app.api.auth import Factory, current_member
+from app.api.agent_scope import scoped_member
+from app.api.auth import Factory
 from app.models import ExternalDataSource
 from app.models.enums import ConnectionStatus, DataSourceEngine
 from app.services import data_sources, members
@@ -15,7 +16,7 @@ from app.services.members import Member
 
 router = APIRouter(prefix="/data-sources", tags=["data-sources"])
 
-CurrentMember = Annotated[Member, Depends(current_member)]
+CurrentMember = Annotated[Member, Depends(scoped_member)]
 
 ERRORS = (
     members.PermissionDeniedError,

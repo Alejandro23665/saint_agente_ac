@@ -67,7 +67,7 @@ p { margin: 0; }
 .btn > svg, .btn-icon > svg { flex: none; }
 .btn:active:not([disabled]) { transform: translateY(0.5px); }
 .btn:disabled:not([aria-busy="true"]), .input:disabled {
-  color: var(--disabled-ink); background: var(--disabled-bg);
+  color: var(--disabled-ink); background-color: var(--disabled-bg);
   border-color: transparent; box-shadow: none; cursor: not-allowed;
 }
 .btn-icon:disabled, .link-button:disabled { cursor: not-allowed; opacity: .55; }
@@ -138,7 +138,7 @@ p { margin: 0; }
   border-color: var(--intense);
   box-shadow: var(--focus-ring);
 }
-.input[readonly] { background: var(--mist); color: var(--ink-secondary); }
+.input[readonly] { background-color: var(--mist); color: var(--ink-secondary); }
 .input[aria-invalid="true"]:focus-visible { outline: 2px solid var(--danger-border); outline-offset: 2px; }
 .input[aria-invalid="true"] {
   border-color: var(--danger-border);
@@ -148,10 +148,22 @@ p { margin: 0; }
 .textarea {
   height: auto; min-height: 112px; padding: 11px 13px; line-height: 1.55; resize: vertical;
 }
+select,
 .select {
-  appearance: none; padding-right: 36px; cursor: pointer;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  line-height: 1.4;
+  padding-right: 36px;
+  cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px 16px;
+}
+select::-ms-expand { display: none; }
+[data-theme="night"] :is(select, .select) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b2c2d8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 .input-inline { height: 36px; width: auto; min-width: 144px; font-size: 13px; }
 .input-time { width: 124px; height: 38px; font-variant-numeric: tabular-nums; }

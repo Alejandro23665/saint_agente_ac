@@ -1,22 +1,23 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { FormEvent, useState } from "react";
+import { useResource } from "../lib/useResource";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
-import { CatalogItem, catalogApi } from "../api/catalog";
+import { catalogApi } from "../api/catalog";
 import { ApiError } from "../api/client";
 import {
   ORDER_STATUS_LABELS,
   OrderStatus,
   QUOTE_STATUS_LABELS,
   Quote,
-  QuoteDetail,
   QuoteItemInput,
   QuoteStatus,
   SalesOrder,
   commerceApi,
 } from "../api/commerce";
-import { CustomerCard, crmApi } from "../api/crm";
+import { crmApi } from "../api/crm";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
+import { ContextSplit, SalesContextPanel } from "../components/SalesContextPanel";
 import { Modal } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { dateTime } from "../lib/format";
@@ -28,15 +29,34 @@ interface Props {
 
 export function QuotesOrders({ initialTab = "quotes" }: Props) {
   const toast = useToast();
-  const [tab, setTab] = useState<"quotes" | "orders">(initialTab);
+  const tab = initialTab;
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const setTab = (next: "orders" | "quotes") => navigate((next === "orders" ? "/pedidos" : "/cotizaciones") + (contact ? "?cliente=" + encodeURIComponent(contact) : ""));
   const [quoteStatus, setQuoteStatus] = useState<QuoteStatus | "">("");
-  const [orderStatus, setOrderStatus] = useState<OrderStatus | "">("");
-  const [quotes, setQuotes] = useState<Quote[]>([]);
-  const [orders, setOrders] = useState<SalesOrder[]>([]);
-  const [customers, setCustomers] = useState<CustomerCard[]>([]);
-  const [catalog, setCatalog] = useState<CatalogItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const rawStatus = params.get("estado") ?? "";
+  const orderStatus = Object.prototype.hasOwnProperty.call(ORDER_STATUS_LABELS, rawStatus) ? rawStatus as OrderStatus : "";
+  const setOrderStatus = (value: string) => setParams(previous => {
+    const updated = new URLSearchParams(previous);
+    updated.delete("pedido");
+    if (value) updated.set("estado", value);
+    else updated.delete("estado");
+    return updated;
+  });
+  const contact = params.get("cliente") || undefined;
+  const proposals = useResource(() => commerceApi.listQuotes({ status: quoteStatus, contact_id: contact }), [quoteStatus, contact]);
+  const sales = useResource(() => commerceApi.listOrders({ status: orderStatus, contact_id: contact }), [orderStatus, contact]);
+  const people = useResource(() => crmApi.list({}));
+  const products = useResource(() => catalogApi.list());
+  const quotes = proposals.data ?? [];
+  const selectedOrder = params.get("pedido");
+  const orders = selectedOrder
+    ? (sales.data ?? []).filter(order => order.id === selectedOrder)
+    : sales.data ?? [];
+  const customers = people.data?.items ?? [];
+  const catalog = products.data ?? [];
+  const { loading, error, reload } = tab === "orders" ? sales : proposals;
+  const loadAll = () => Promise.all([sales.reload(), proposals.reload()]);
 
   // Modal nueva cotización
   const [newOpen, setNewOpen] = useState(false);
@@ -54,35 +74,19 @@ export function QuotesOrders({ initialTab = "quotes" }: Props) {
   const [saving, setSaving] = useState(false);
 
   // Detalle / Vista imprimible
-  const [detail, setDetail] = useState<QuoteDetail | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const [printOpen, setPrintOpen] = useState(false);
+  const previewOrder = orders.find((item) => item.id === (previewId ?? selectedOrder));
+  const previewQuote = quotes.find((item) => item.id === previewId);
+  const quoteDetail = useResource(() => tab === "quotes" && previewId
+    ? commerceApi.getQuote(previewId)
+    : Promise.resolve(null), [tab, previewId]);
+  const detail = quoteDetail.data?.id === previewId ? quoteDetail.data : null;
+  const closeQuote = () => { setPreviewId(null); setPrintOpen(false); };
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [q, o, cPage, cat] = await Promise.all([
-        commerceApi.listQuotes({ status: quoteStatus }),
-        commerceApi.listOrders({ status: orderStatus }),
-        crmApi.list({}).catch(() => ({ items: [] as CustomerCard[] })),
-        catalogApi.list().catch(() => [] as CatalogItem[]),
-      ]);
-      setQuotes(q);
-      setOrders(o);
-      setCustomers(cPage.items ?? []);
-      setCatalog(cat);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No pudimos cargar cotizaciones y pedidos");
-    } finally {
-      setLoading(false);
-    }
-  }, [quoteStatus, orderStatus]);
-
-  useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
 
   function openNewQuote() {
-    setContactId(customers[0]?.id ?? "");
+    setContactId(customers.find(c => c.id === contact)?.id ?? "");
     setTitle("");
     setCurrency("USD");
     setTaxRate("0");
@@ -147,22 +151,12 @@ export function QuotesOrders({ initialTab = "quotes" }: Props) {
     }
   }
 
-  async function openQuoteDetail(id: string) {
-    try {
-      setDetail(await commerceApi.getQuote(id));
-    } catch (err) {
-      toast.show(err instanceof ApiError ? err.message : "No pudimos abrir la cotización");
-    }
-  }
-
   async function runQuoteOp(op: () => Promise<unknown>, okMsg: string) {
     try {
       await op();
       toast.show(okMsg);
       await loadAll();
-      if (detail) {
-        setDetail(await commerceApi.getQuote(detail.id));
-      }
+      if (previewId) await quoteDetail.reload();
     } catch (err) {
       toast.show(err instanceof ApiError ? err.message : "No pudimos actualizar la cotización");
     }
@@ -195,8 +189,7 @@ export function QuotesOrders({ initialTab = "quotes" }: Props) {
         <div>
           <h1>Cotizaciones y pedidos</h1>
           <p>
-            Genera propuestas versionadas desde tu catálogo y conviértelas en pedidos operativos
-            manteniendo el vínculo con el cliente y la oportunidad.
+            {tab === "orders" ? "Revisa el pago y actualiza el estado de cada entrega." : "Prepara una propuesta para tu cliente y conviértela en pedido cuando la acepte."}
           </p>
         </div>
         <Button onClick={openNewQuote}>Nueva cotización</Button>
@@ -204,10 +197,13 @@ export function QuotesOrders({ initialTab = "quotes" }: Props) {
 
       {error && (
         <Alert kind="error" title="Error al cargar">
-          {error}
+          {error} <button className="link-button" onClick={() => void reload()}>Reintentar</button>
         </Alert>
       )}
 
+      {contact && <Link to={tab === "orders" ? "/pedidos" : "/cotizaciones"}>Filtro por cliente · Ver todos</Link>}
+      {people.error && <p role="alert">No pudimos cargar los clientes. <button className="link-button" onClick={() => void people.reload()}>Reintentar</button></p>}
+      {products.error && <p role="alert">Catálogo no disponible. <button className="link-button" onClick={() => void products.reload()}>Reintentar</button></p>}
       <div className="co-tabs" role="tablist">
         <button
           role="tab"
@@ -227,6 +223,46 @@ export function QuotesOrders({ initialTab = "quotes" }: Props) {
         </button>
       </div>
 
+      <ContextSplit context={tab === "quotes" && (detail || previewQuote) ? (
+        <SalesContextPanel key={previewId} title={detail?.quote_number ?? previewQuote!.quote_number} icon="fileText" onClose={closeQuote} focusOnOpen>
+          {previewQuote && <p>{previewQuote.title} · {QUOTE_STATUS_LABELS[previewQuote.status]}</p>}
+          {quoteDetail.error && <Alert kind="error" title="No se pudo abrir la cotización">{quoteDetail.error}</Alert>}
+          {quoteDetail.loading && !detail && <p role="status">Cargando detalle…</p>}
+          {detail && <>
+            <dl className="sales-context-facts">
+              <div><dt>Cliente</dt><dd>{detail.contact_name}</dd></div>
+              <div><dt>Total</dt><dd>{detail.currency} {detail.total}</dd></div>
+              {detail.valid_until && <div><dt>Vigencia</dt><dd>{detail.valid_until}</dd></div>}
+              <div><dt>Partidas</dt><dd>{detail.items.length}</dd></div>
+            </dl>
+            <Button variant="secondary" onClick={() => setPrintOpen(true)}>Ver documento / Imprimir</Button>
+          </>}
+        </SalesContextPanel>
+      ) : tab === "orders" && previewOrder ? (
+        <SalesContextPanel title={previewOrder.order_number} icon="package" onClose={() => {
+          setPreviewId(null);
+          if (selectedOrder) setParams((current) => {
+            const next = new URLSearchParams(current);
+            next.delete("pedido");
+            return next;
+          });
+        }} focusOnOpen>
+          <dl className="sales-context-facts">
+            <div><dt>Cliente</dt><dd><Link to={`/clientes/${previewOrder.contact_id}`}>{previewOrder.contact_name}</Link></dd></div>
+            <div><dt>Total</dt><dd>{previewOrder.currency} {previewOrder.total}</dd></div>
+            <div><dt>Estado</dt><dd>{ORDER_STATUS_LABELS[previewOrder.status]}</dd></div>
+            <div><dt>Pago</dt><dd>{previewOrder.payment_confirmed ? "Verificado" : "Sin confirmar"}</dd></div>
+          </dl>
+          {previewOrder.operational_notes && <p>{previewOrder.operational_notes}</p>}
+        </SalesContextPanel>
+      ) : !error && !loading && !(tab === "orders" ? orders.length : quotes.length) ? (
+        <SalesContextPanel title={tab === "orders" ? "De cotización a pedido" : "Primera cotización"} icon="fileText">
+          {tab === "orders" ? <>
+            <p>Convierte una cotización aceptada en pedido.</p>
+            <Link className="btn btn-secondary" to="/cotizaciones">Ver cotizaciones</Link>
+          </> : <Button variant="secondary" onClick={openNewQuote}>Nueva cotización</Button>}
+        </SalesContextPanel>
+      ) : undefined}>
       {tab === "quotes" ? (
         <>
           <div>
@@ -252,11 +288,11 @@ export function QuotesOrders({ initialTab = "quotes" }: Props) {
             </select>
           </div>
 
-          {loading ? (
+          {error ? null : loading ? (
             <div className="co-empty">Cargando cotizaciones...</div>
           ) : quotes.length === 0 ? (
             <div className="co-empty">
-              Aún no hay cotizaciones registradas. Crea la primera propuesta comercial.
+              {quoteStatus || contact ? "No hay cotizaciones con este filtro." : "Aún no hay cotizaciones registradas. Crea la primera propuesta comercial."}
             </div>
           ) : (
             <div className="co-list">
@@ -274,8 +310,8 @@ export function QuotesOrders({ initialTab = "quotes" }: Props) {
                       {q.source === "agent" && <span className="co-pill">Borrador IA</span>}
                     </div>
                     <div className="co-actions">
-                      <Button variant="secondary" onClick={() => void openQuoteDetail(q.id)}>
-                        Ver / Imprimir
+                      <Button variant="secondary" aria-expanded={previewId === q.id} onClick={() => setPreviewId(q.id)}>
+                        Ver detalle
                       </Button>
                       {q.status === "draft" && q.requires_human_approval && !q.approved_at && (
                         <Button
@@ -364,12 +400,12 @@ export function QuotesOrders({ initialTab = "quotes" }: Props) {
             </select>
           </div>
 
-          {loading ? (
+          {selectedOrder && <Link to="/pedidos">Ver todos los pedidos</Link>}
+          {error ? null : loading ? (
             <div className="co-empty">Cargando pedidos...</div>
           ) : orders.length === 0 ? (
             <div className="co-empty">
-              Aún no hay pedidos. Acepta una cotización y conviértela en pedido para gestionarla
-              aquí.
+              {selectedOrder ? "El pedido ya no está en esta lista." : orderStatus || contact ? "No hay pedidos con este filtro." : "Aún no hay pedidos. Convierte una cotización aceptada en tu primer pedido."}
             </div>
           ) : (
             <div className="co-list">
@@ -377,12 +413,12 @@ export function QuotesOrders({ initialTab = "quotes" }: Props) {
                 <article key={o.id} className="co-card">
                   <div className="co-card-top">
                     <div className="co-title">
-                      <strong>{o.order_number}</strong>
+                      <button className="link-button" type="button" aria-expanded={previewOrder?.id === o.id} onClick={() => setPreviewId(o.id)}>{o.order_number}</button>
                       <span className={`co-pill co-pill--${o.status}`}>
                         {ORDER_STATUS_LABELS[o.status]}
                       </span>
                       {o.quote_number && <span className="co-pill">De {o.quote_number}</span>}
-                      <span className="co-pill">
+                      <span className="co-pill" data-paid={String(o.payment_confirmed)}>
                         {o.payment_confirmed ? "Pago verificado" : "Pago sin confirmar"}
                       </span>
                     </div>
@@ -425,6 +461,7 @@ export function QuotesOrders({ initialTab = "quotes" }: Props) {
         </>
       )}
 
+      </ContextSplit>
       {newOpen && (
         <Modal title="Nueva cotización" onClose={() => setNewOpen(false)}>
           <form
@@ -622,10 +659,10 @@ export function QuotesOrders({ initialTab = "quotes" }: Props) {
         </Modal>
       )}
 
-      {detail && (
+      {tab === "quotes" && detail && printOpen && (
         <Modal
           title={`${detail.quote_number} · Versión ${detail.version}`}
-          onClose={() => setDetail(null)}
+          onClose={() => setPrintOpen(false)}
         >
           <div className="co-printable" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
@@ -695,7 +732,7 @@ export function QuotesOrders({ initialTab = "quotes" }: Props) {
               <Button variant="secondary" onClick={() => window.print()}>
                 Imprimir / Guardar PDF
               </Button>
-              <Button onClick={() => setDetail(null)}>Cerrar</Button>
+              <Button onClick={() => setPrintOpen(false)}>Cerrar</Button>
             </div>
           </div>
         </Modal>

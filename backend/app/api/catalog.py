@@ -8,7 +8,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
-from app.api.auth import Factory, current_member
+from app.api.agent_scope import scoped_member
+from app.api.auth import Factory
 from app.models import CatalogItem
 from app.models.enums import CatalogItemType
 from app.services import catalog, members
@@ -16,7 +17,7 @@ from app.services.members import Member
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
-CurrentMember = Annotated[Member, Depends(current_member)]
+CurrentMember = Annotated[Member, Depends(scoped_member)]
 
 ERRORS = (
     members.PermissionDeniedError,

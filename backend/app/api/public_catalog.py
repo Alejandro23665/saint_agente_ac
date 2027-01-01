@@ -18,6 +18,7 @@ from sqlalchemy import select, text
 from app.api.auth import Factory
 from app.db.session import tenant_session
 from app.models import CatalogItem, Tenant
+from app.services.agents import ensure_active_agent
 
 router = APIRouter(prefix="/public", tags=["publico"])
 
@@ -92,13 +93,18 @@ async def get_public_catalog(slug: str, factory: Factory) -> PublicCatalogOut:
         ).scalar_one_or_none()
         if tenant is None:
             raise HTTPException(404, "Catálogo no encontrado")
+        agent = await ensure_active_agent(db, tenant_id)
         rows = (
-            await db.execute(
-                select(CatalogItem)
-                .where(CatalogItem.is_active.is_(True))
-                .order_by(CatalogItem.name)
+            (
+                await db.execute(
+                    select(CatalogItem)
+                    .where(CatalogItem.agent_id == agent.id, CatalogItem.is_active.is_(True))
+                    .order_by(CatalogItem.name)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
     items: list[PublicCatalogItem] = []
     categories_set: set[str] = set()

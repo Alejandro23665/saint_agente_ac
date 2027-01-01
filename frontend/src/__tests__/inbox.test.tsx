@@ -66,6 +66,8 @@ function fakeApi(rows: Conversation[]) {
       const found = rows
         .filter((c) => c.status === (u.searchParams.get("status") ?? "open"))
         .filter((c) => !u.searchParams.get("mode") || c.mode === u.searchParams.get("mode"))
+        .filter(c => !u.searchParams.has("waiting") || c.waiting_reply)
+        .filter(c => !u.searchParams.has("mine") || c.assigned?.user_id === SESSION.user.id)
         .filter((c) => !q || (c.contact.name ?? "").toLowerCase().includes(q) || (c.contact.phone ?? "").includes(q))
         .filter((c) => !before || Date.parse(c.last_message_at!) < Date.parse(before))
         .slice(0, limit);
@@ -227,4 +229,37 @@ test("nombre y vista previa", () => {
   expect(contactName(conv(1, { contact: { id: "k", name: null, phone: null } }))).toBe("Contacto sin nombre");
   expect(previewText(conv(1, { last_message: { text: null, direction: "inbound" } }))).toContain("Mensaje sin texto");
   expect(previewText(conv(1, { last_message: { text: "a\n\nb", direction: "outbound" } }))).toBe("Tú: a b");
+});
+
+test("la búsqueda visible se combina con las vistas de pendientes y propias", async () => {
+  fakeApi([conv(1, { waiting_reply: true }), conv(2, { assigned: { user_id: "u1", name: "Andre" } })]);
+  renderInbox();
+  const user = userEvent.setup();
+  await screen.findByRole("link", { name: /Cliente 2/ });
+  await user.click(screen.getByRole("button", {name: /Por responder/}));
+  await waitFor(() => expect(screen.queryByRole("link", {name: /Cliente 2/})).toBeNull());
+  expect(await screen.findByRole("link", {name: /Cliente 1/})).toHaveAttribute("href", "/bandeja/c1?waiting=1");
+  await user.click(screen.getByRole("button", {name:"Mis chats"}));
+  expect(await screen.findByRole("link", {name:/Cliente 2/})).toHaveAttribute("href", "/bandeja/c2?mine=1");
+  await user.type(screen.getByRole("searchbox", {name:"Buscar en la bandeja"}), "Cliente 1");
+  expect(await screen.findByText("Ninguna conversación coincide")).toBeVisible();
+  await user.click(screen.getByRole("button", {name:"Todos"}));
+  expect(await screen.findByRole("link", {name:/Cliente 1/})).toBeVisible();
+  expect(screen.queryByRole("link", {name:/Cliente 2/})).toBeNull();
+});
+
+test("cada chat mantiene su borrador aislado y recargar lo descarta", async () => {
+  fakeApi([conv(1), conv(2)]);
+  const page = renderInbox("/bandeja/c1");
+  const user = userEvent.setup();
+  const input = () => screen.findByRole("textbox", {name:"Escribe tu respuesta"});
+  await user.type(await input(), "Solo para uno");
+  await user.click(screen.getByRole("link", {name:/Cliente 2/}));
+  expect(await input()).toHaveValue("");
+  await user.type(await input(), "Para dos");
+  await user.click(screen.getByRole("link", {name:/Cliente 1.*Borrador/}));
+  expect(await input()).toHaveValue("Solo para uno");
+  page.unmount();
+  renderInbox("/bandeja/c1");
+  expect(await input()).toHaveValue("");
 });

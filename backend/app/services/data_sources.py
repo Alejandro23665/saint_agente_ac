@@ -22,6 +22,7 @@ from app.core import security
 from app.db.session import SessionFactory, tenant_session
 from app.models import CatalogItem, ExternalDataSource
 from app.models.enums import CatalogItemType, ConnectionStatus, DataSourceEngine
+from app.services.agents import resolve_profile
 from app.services.members import (
     InvalidInputError,
     Member,
@@ -261,9 +262,7 @@ def _parse_json_items(raw_json: Any) -> list[dict[str, Any]]:
     return items
 
 
-async def _fetch_items(
-    engine: DataSourceEngine, config: dict[str, Any]
-) -> list[dict[str, Any]]:
+async def _fetch_items(engine: DataSourceEngine, config: dict[str, Any]) -> list[dict[str, Any]]:
     raw_url = str(config.get("url") or "").strip()
     if not raw_url:
         raise SyncFetchError("La configuración de la fuente no tiene URL.")
@@ -325,8 +324,11 @@ async def list_sources(
     factory: Factory = SessionFactory,
 ) -> list[ExternalDataSource]:
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
         rows = await session.scalars(
-            select(ExternalDataSource).order_by(ExternalDataSource.created_at.desc())
+            select(ExternalDataSource)
+            .where(ExternalDataSource.agent_id == agent.id)
+            .order_by(ExternalDataSource.created_at.desc())
         )
         return list(rows)
 
@@ -362,8 +364,10 @@ async def create_source(
     encrypted = security.encrypt(json.dumps(payload))
 
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
         source = ExternalDataSource(
             tenant_id=member.tenant_id,
+            agent_id=agent.id,
             name=clean_name[:120],
             engine=engine,
             connection_encrypted=encrypted,
@@ -383,7 +387,12 @@ async def sync_source(
 ) -> SyncResult:
     _require_manage(member)
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-        source = await session.get(ExternalDataSource, source_id)
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
+        source = await session.scalar(
+            select(ExternalDataSource).where(
+                ExternalDataSource.id == source_id, ExternalDataSource.agent_id == agent.id
+            )
+        )
         if source is None:
             raise NotFoundError("Esa fuente de datos no existe")
         engine = source.engine
@@ -393,7 +402,11 @@ async def sync_source(
     if config is None:
         err = "No se pudieron descifrar las credenciales de la fuente."
         async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-            source = await session.get(ExternalDataSource, source_id)
+            source = await session.scalar(
+                select(ExternalDataSource).where(
+                    ExternalDataSource.id == source_id, ExternalDataSource.agent_id == agent.id
+                )
+            )
             if source is not None:
                 source.status = ConnectionStatus.ERROR
                 source.last_error = err
@@ -405,7 +418,11 @@ async def sync_source(
     except SyncFetchError as exc:
         err = str(exc)[:500]
         async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-            source = await session.get(ExternalDataSource, source_id)
+            source = await session.scalar(
+                select(ExternalDataSource).where(
+                    ExternalDataSource.id == source_id, ExternalDataSource.agent_id == agent.id
+                )
+            )
             if source is not None:
                 source.status = ConnectionStatus.ERROR
                 source.last_error = err
@@ -415,11 +432,19 @@ async def sync_source(
     created_count = 0
     updated_count = 0
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-        source = await session.get(ExternalDataSource, source_id)
+        source = await session.scalar(
+            select(ExternalDataSource).where(
+                ExternalDataSource.id == source_id, ExternalDataSource.agent_id == agent.id
+            )
+        )
         if source is None:
             raise NotFoundError("Esa fuente de datos no existe")
 
-        existing = list(await session.scalars(select(CatalogItem)))
+        existing = list(
+            await session.scalars(
+                select(CatalogItem).where(CatalogItem.agent_id == source.agent_id)
+            )
+        )
         by_sku: dict[str, CatalogItem] = {}
         by_name: dict[str, CatalogItem] = {}
         for item in existing:
@@ -457,6 +482,7 @@ async def sync_source(
             else:
                 created = CatalogItem(
                     tenant_id=member.tenant_id,
+                    agent_id=source.agent_id,
                     sku=sku,
                     name=entry["name"],
                     description=entry["description"],
@@ -496,7 +522,12 @@ async def delete_source(
 ) -> None:
     _require_manage(member)
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-        source = await session.get(ExternalDataSource, source_id)
+        agent = await resolve_profile(session, member.tenant_id, member.agent_id)
+        source = await session.scalar(
+            select(ExternalDataSource).where(
+                ExternalDataSource.id == source_id, ExternalDataSource.agent_id == agent.id
+            )
+        )
         if source is None:
             raise NotFoundError("Esa fuente de datos no existe")
         await session.delete(source)

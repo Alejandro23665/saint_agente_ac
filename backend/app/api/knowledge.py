@@ -33,7 +33,8 @@ from fastapi import (
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 
-from app.api.auth import Factory, client_ip, current_member, get_redis
+from app.api.agent_scope import scoped_member
+from app.api.auth import Factory, client_ip, get_redis
 from app.api.webhooks import get_queue
 from app.core import events
 from app.core.queue import enqueue_knowledge
@@ -48,7 +49,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/knowledge", tags=["conocimiento del negocio"])
 
-CurrentMember = Annotated[Member, Depends(current_member)]
+CurrentMember = Annotated[Member, Depends(scoped_member)]
 Queue = Annotated[ArqRedis, Depends(get_queue)]
 RedisDep = Annotated[Redis, Depends(get_redis)]
 

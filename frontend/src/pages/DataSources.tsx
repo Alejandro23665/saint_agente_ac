@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 
-import { dataSourcesApi } from "../api/dataSources";
+import { makeDataSourcesApi } from "../api/dataSources";
+import { profileLink, useProfileApi, useProfileId } from "../api/profileScope";
 import type { ConnectionStatus, DataSourceEngine, ExternalDataSource } from "../api/dataSources";
 import { useRole } from "../auth/session";
 import { Alert } from "../components/Alert";
@@ -35,6 +36,8 @@ const SUPPORT_WA_URL =
   encodeURIComponent("Hola, necesito ayuda para conectar una base de datos SQL (PostgreSQL/MySQL/SQL Server) a Sainti.");
 
 export function DataSources() {
+  const profileId = useProfileId();
+  const dataSourcesApi = useProfileApi(makeDataSourcesApi);
   const { canEdit } = useRole();
   const toast = useToast();
   const list = useResource(dataSourcesApi.list);
@@ -126,7 +129,7 @@ export function DataSources() {
   return (
     <main className="page">
       <div style={{ marginBottom: 12 }}>
-        <Link to="/agente/catalogo" className="link-button back-link">
+        <Link to={profileLink("/agente/catalogo", profileId)} className="link-button back-link">
           ← Catálogo
         </Link>
       </div>

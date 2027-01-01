@@ -39,7 +39,8 @@ const EXTRA_CARDS: { to: string; title: string; text: string; icon: IconName }[]
 ];
 
 export function AccountHub() {
-  const { hours, numbers } = useDashboard();
+  const { hours, numbers, instagram } = useDashboard();
+  const { canEdit } = useRole();
   const connected = numbers?.filter((n) => n.status === "open").length ?? 0;
 
   return (
@@ -60,6 +61,9 @@ export function AccountHub() {
                   {hours.open_now ? "Abierto" : "Fuera de horario"}
                 </StatusPill>
               );
+            } else if (card.to === "/cuenta/instagram" && Array.isArray(instagram)) {
+              const active = instagram.some(account => account.status === "open");
+              badge = <StatusPill tone={active ? "success" : "muted"} dot>{active ? "Conectado" : "Pendiente"}</StatusPill>;
             } else if (card.to === "/cuenta/telefono" && numbers) {
               badge = (
                 <StatusPill tone={connected > 0 ? "success" : "muted"} dot>
@@ -89,7 +93,7 @@ export function AccountHub() {
       <section className="hub-section" aria-label="Administración y cuenta">
         <h2 className="hub-section-title">Administración y cuenta</h2>
         <div className="account-cards account-cards-3">
-          {EXTRA_CARDS.map((card) => (
+          {EXTRA_CARDS.filter(card => canEdit || card.to !== "/consumo").map((card) => (
             <Link key={card.to} to={card.to} className="account-card account-card-compact">
               <span className="account-card-icon" aria-hidden="true">
                 <Icon name={card.icon} size={20} />

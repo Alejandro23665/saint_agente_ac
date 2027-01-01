@@ -12,6 +12,7 @@ import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { EmptyState, Spinner, StatusPill } from "../components/Feedback";
 import { SelectField, TextField } from "../components/Field";
+import { ContextSplit, SalesContextPanel } from "../components/SalesContextPanel";
 import { Modal } from "../components/Modal";
 import { RuleEditor } from "../components/RuleEditor";
 import { dateTime } from "../lib/format";
@@ -103,6 +104,11 @@ export function Rules() {
 
       {error && <Alert kind="error" title="No pudimos completar la acción">{error}</Alert>}
 
+      <ContextSplit context={simulating ? (
+        <RuleSimulatorPanel key={simulating.id} rule={simulating} onClose={() => setSimulating(null)} />
+      ) : <SalesContextPanel title="Simula antes de activar" icon="settings">
+        <p>Selecciona Simular en una regla para revisar qué acciones ejecutaría con un mensaje de ejemplo.</p>
+      </SalesContextPanel>}>
       {tab === "rules" && (
         <section className="card">
           {list.loading && <Spinner label="Cargando reglas" />}
@@ -205,6 +211,7 @@ export function Rules() {
         </section>
       )}
 
+      </ContextSplit>
       {editing && (
         <Modal
           title={editing === "new" ? "Nueva regla" : `Editar: ${editing.name}`}
@@ -222,12 +229,11 @@ export function Rules() {
         </Modal>
       )}
 
-      {simulating && <RuleSimulatorModal rule={simulating} onClose={() => setSimulating(null)} />}
     </main>
   );
 }
 
-function RuleSimulatorModal({ rule, onClose }: { rule: AutomationRule; onClose: () => void }) {
+function RuleSimulatorPanel({ rule, onClose }: { rule: AutomationRule; onClose: () => void }) {
   const [messageText, setMessageText] = useState("¿Cuál es el precio?");
   const [intent, setIntent] = useState("price");
   const [sentiment, setSentiment] = useState<"positive" | "neutral" | "negative">("neutral");
@@ -265,7 +271,7 @@ function RuleSimulatorModal({ rule, onClose }: { rule: AutomationRule; onClose: 
   }
 
   return (
-    <Modal title={`Simular regla: ${rule.name}`} wide onClose={onClose}>
+    <SalesContextPanel focusOnOpen icon="settings" title={`Simular: ${rule.name}`} onClose={onClose}>
       <div className="rules-form">
         <p className="muted">Prueba sin efectos reales: no envía mensajes ni modifica clientes.</p>
         {error && <Alert kind="error" title="Error al simular">{error}</Alert>}
@@ -319,6 +325,6 @@ function RuleSimulatorModal({ rule, onClose }: { rule: AutomationRule; onClose: 
           </div>
         )}
       </div>
-    </Modal>
+    </SalesContextPanel>
   );
 }

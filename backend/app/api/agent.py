@@ -11,6 +11,7 @@
 Qué puede hacer cada rol: ver services/agent_settings.py.
 """
 
+import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -18,14 +19,15 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 
-from app.api.auth import Factory, client_ip, current_member
+from app.api.agent_scope import scoped_member
+from app.api.auth import Factory, client_ip
 from app.core.config import get_settings
 from app.core.rate_limit import enforce_rate_limit, redis_from
 from app.db.session import tenant_session
 from app.integrations.embeddings import OpenRouterEmbedder
 from app.integrations.llm import LLMError, build_llm
-from app.models import Tenant
-from app.services import agent_settings, agents, audit, knowledge, members, usage
+from app.models import CatalogItem, Tenant
+from app.services import agent_settings, agents, audit, catalog, knowledge, members, usage
 from app.services.agent_settings import MAX_HANDOFF, MAX_INSTRUCTIONS, MAX_RULES
 from app.services.conversation_intelligence import INTENTS, categories_for
 from app.services.members import Member, can_edit_tenant
@@ -33,10 +35,11 @@ from app.services.subscription import can_bot_answer
 
 router = APIRouter(tags=["agente y horario"])
 
-CurrentMember = Annotated[Member, Depends(current_member)]
+CurrentMember = Annotated[Member, Depends(scoped_member)]
 
 
 class AgentOut(BaseModel):
+    id: uuid.UUID
     name: str
     instructions: str
     tone: str
@@ -45,6 +48,7 @@ class AgentOut(BaseModel):
     handoff_instructions: str
     model: str
     version: int
+    is_active: bool
     updated_at: datetime
     can_edit: bool
 
@@ -56,6 +60,23 @@ class AgentUpdateIn(BaseModel):
     use_emojis: bool | None = None
     rules: str | None = Field(default=None, max_length=MAX_RULES + 200)
     handoff_instructions: str | None = Field(default=None, max_length=MAX_HANDOFF + 200)
+
+
+class AgentCreateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class AgentActivationIn(BaseModel):
+    expected_active_id: uuid.UUID | None
+
+
+class AgentCardOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    version: int
+    is_active: bool
+    updated_at: datetime
+    can_edit: bool
 
 
 class DefaultInstructionsOut(BaseModel):
@@ -120,8 +141,8 @@ class IntentSettingsIn(BaseModel):
     enabled: dict[str, IntentLabel] = Field(max_length=len(INTENTS) - 1)
 
 
-def _intent_settings(tenant: Tenant, member: Member) -> IntentSettingsOut:
-    enabled = categories_for(tenant)
+def _intent_settings(tenant: Tenant, member: Member, agent) -> IntentSettingsOut:
+    enabled = categories_for(tenant, agent)
     return IntentSettingsOut(
         categories=[
             IntentCategory(id=key, label=enabled.get(key, label), enabled=key in enabled)
@@ -134,12 +155,16 @@ def _intent_settings(tenant: Tenant, member: Member) -> IntentSettingsOut:
 @router.get("/agent/intents", response_model=IntentSettingsOut)
 async def list_intents(member: CurrentMember, factory: Factory) -> IntentSettingsOut:
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
-        return _intent_settings(await session.get(Tenant, member.tenant_id), member)
+        tenant = await session.get(Tenant, member.tenant_id)
+        agent = await agents.resolve_profile(session, member.tenant_id, member.agent_id)
+        return _intent_settings(tenant, member, agent)
 
 
 @router.put("/agent/intents", response_model=IntentSettingsOut)
 async def save_intents(
-    body: IntentSettingsIn, member: CurrentMember, factory: Factory,
+    body: IntentSettingsIn,
+    member: CurrentMember,
+    factory: Factory,
 ) -> IntentSettingsOut:
     if not can_edit_tenant(member.role):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Tu rol no permite configurar intenciones")
@@ -151,18 +176,25 @@ async def save_intents(
         tenant = await session.scalar(
             select(Tenant).where(Tenant.id == member.tenant_id).with_for_update()
         )
-        old = categories_for(tenant)
-        tenant.intent_categories = body.enabled
-        if old != categories_for(tenant):
+        agent = await agents.resolve_profile(session, member.tenant_id, member.agent_id)
+        old = categories_for(tenant, agent)
+        agent.intent_categories = body.enabled
+        if old != categories_for(tenant, agent):
             audit.record(
-                session, tenant_id=member.tenant_id, actor_user_id=member.user_id,
-                action="agent.intent_categories", entity_type="tenant", entity_id=tenant.id,
+                session,
+                tenant_id=member.tenant_id,
+                actor_user_id=member.user_id,
+                action="agent.intent_categories",
+                entity_type="agent",
+                entity_id=agent.id,
                 diff={"enabled": sorted(body.enabled)},
             )
-        return _intent_settings(tenant, member)
+        return _intent_settings(tenant, member, agent)
 
 
 def _http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, members.ConflictError):
+        return HTTPException(status.HTTP_409_CONFLICT, str(exc))
     if isinstance(exc, members.PermissionDeniedError):
         return HTTPException(status.HTTP_403_FORBIDDEN, str(exc))
     if isinstance(exc, members.InvalidInputError):
@@ -170,11 +202,17 @@ def _http_error(exc: Exception) -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, "Esa versión no existe")
 
 
-ERRORS = (members.PermissionDeniedError, members.InvalidInputError, members.NotFoundError)
+ERRORS = (
+    members.PermissionDeniedError,
+    members.InvalidInputError,
+    members.NotFoundError,
+    members.ConflictError,
+)
 
 
 def _agent_out(member: Member, agent: agent_settings.AgentInfo) -> AgentOut:
     return AgentOut(
+        id=agent.id,
         name=agent.name,
         instructions=agent.instructions,
         tone=agent.tone,
@@ -183,9 +221,83 @@ def _agent_out(member: Member, agent: agent_settings.AgentInfo) -> AgentOut:
         handoff_instructions=agent.handoff_instructions,
         model=agent.model,
         version=agent.version,
+        is_active=agent.is_active,
         updated_at=agent.updated_at,
         can_edit=members.can_edit_tenant(member.role),
     )
+
+
+def _agent_card(member: Member, agent: agent_settings.AgentInfo) -> AgentCardOut:
+    return AgentCardOut(
+        id=agent.id,
+        name=agent.name,
+        version=agent.version,
+        is_active=agent.is_active,
+        updated_at=agent.updated_at,
+        can_edit=members.can_edit_tenant(member.role),
+    )
+
+
+@router.get("/agents", response_model=list[AgentCardOut])
+async def list_agents(member: CurrentMember, factory: Factory) -> list[AgentCardOut]:
+    return [
+        _agent_card(member, agent)
+        for agent in await agent_settings.list_agents(member, factory=factory)
+    ]
+
+
+@router.post("/agents", response_model=AgentCardOut, status_code=status.HTTP_201_CREATED)
+async def create_agent(
+    body: AgentCreateIn, member: CurrentMember, factory: Factory
+) -> AgentCardOut:
+    try:
+        agent = await agent_settings.create_agent(member, body.name, factory=factory)
+    except ERRORS as exc:
+        raise _http_error(exc) from exc
+    return _agent_card(member, agent)
+
+
+@router.post("/agents/{agent_id}/activate", response_model=AgentCardOut)
+async def activate_agent(
+    agent_id: uuid.UUID,
+    member: CurrentMember,
+    factory: Factory,
+    request: Request,
+    body: AgentActivationIn | None = None,
+) -> AgentCardOut:
+    try:
+        agent = await agent_settings.set_agent_state(
+            member,
+            agent_id,
+            active=True,
+            check_current=body is not None,
+            expected_active_id=body.expected_active_id if body else None,
+            ip=client_ip(request),
+            factory=factory,
+        )
+    except ERRORS as exc:
+        raise _http_error(exc) from exc
+    return _agent_card(member, agent)
+
+
+@router.post("/agents/{agent_id}/pause", response_model=AgentCardOut)
+async def pause_agent(
+    agent_id: uuid.UUID,
+    member: CurrentMember,
+    factory: Factory,
+    request: Request,
+) -> AgentCardOut:
+    try:
+        agent = await agent_settings.set_agent_state(
+            member,
+            agent_id,
+            active=False,
+            ip=client_ip(request),
+            factory=factory,
+        )
+    except ERRORS as exc:
+        raise _http_error(exc) from exc
+    return _agent_card(member, agent)
 
 
 def _hours_out(member: Member, info: agent_settings.HoursInfo) -> HoursOut:
@@ -283,18 +395,26 @@ async def simulate_agent(
 
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
         tenant = await session.get_one(Tenant, member.tenant_id)
-        agent = await agents.ensure_default_agent(session, member.tenant_id)
+        agent = await agents.resolve_profile(session, member.tenant_id, member.agent_id)
+        agent_id = agent.id
         model, agent_prompt = agent.model, agent.system_prompt
         agent_name, agent_tone = agent.name, agent.tone
         agent_emojis, agent_rules = agent.use_emojis, agent.rules
         agent_handoff = agents.handoff_instructions_of(agent.handoff_rules)
         business_context = agents.render_business_context(tenant)
         tools = agents.build_tools(agent)
+        items = await session.scalars(
+            select(CatalogItem)
+            .where(CatalogItem.tenant_id == member.tenant_id, CatalogItem.agent_id == agent_id)
+            .order_by(CatalogItem.is_active.desc(), CatalogItem.name.asc())
+            .limit(120)
+        )
+        catalog_context = catalog.render_catalog_context(list(items))
 
     question = body.messages[-1].content.strip()
     try:
         chunks = await knowledge.retrieve(
-            member.tenant_id, question, embedder=embedder, factory=factory
+            member.tenant_id, question, embedder=embedder, agent_id=agent_id, factory=factory
         )
     except Exception:  # noqa: BLE001
         chunks = []
@@ -311,6 +431,7 @@ async def simulate_agent(
         rules=agent_rules,
         handoff_instructions=agent_handoff,
         business_context=business_context,
+        catalog_context=catalog_context,
     )
     history = [{"role": m.role, "content": m.content} for m in body.messages]
     try:
@@ -354,6 +475,7 @@ async def set_hours(
         raise _http_error(exc) from exc
     return _hours_out(member, info)
 
+
 class PanelQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=300)
 
@@ -376,7 +498,7 @@ async def navigate_panel(
         tenant = await session.get_one(Tenant, member.tenant_id)
         if not await can_bot_answer(session, tenant):
             raise HTTPException(403, "La asistencia IA está pausada por suscripción.")
-        model = (await agents.ensure_default_agent(session, member.tenant_id)).model
+        model = (await agents.resolve_profile(session, member.tenant_id, member.agent_id)).model
     llm = build_llm(get_settings())
     if llm is None:
         raise HTTPException(503, "La asistencia con IA no está configurada.")
@@ -396,7 +518,9 @@ async def navigate_panel(
         await llm.aclose()
     async with tenant_session(member.tenant_id, member.user_id, factory=factory) as session:
         await usage.record(
-            session, member.tenant_id, llm_input_tokens=reply.input_tokens,
+            session,
+            member.tenant_id,
+            llm_input_tokens=reply.input_tokens,
             llm_output_tokens=reply.output_tokens,
         )
     key = reply.text.strip().lower()

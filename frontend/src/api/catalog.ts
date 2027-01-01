@@ -1,5 +1,5 @@
 // Catálogo de productos y servicios: /catalog (ver backend/app/api/catalog.py).
-import { api } from "./client";
+import { profileApi } from "./profileScope";
 
 export type CatalogItemType = "product" | "service";
 
@@ -32,12 +32,17 @@ export interface CatalogItemIn {
 
 export type CatalogItemPatch = Partial<CatalogItemIn>;
 
-export const catalogApi = {
-  list: () => api<CatalogItem[]>("/catalog"),
-  create: (body: CatalogItemIn) => api<CatalogItem>("/catalog", { method: "POST", body }),
-  bulkCreate: (items: CatalogItemIn[]) =>
-    api<CatalogItem[]>("/catalog/bulk", { method: "POST", body: { items } }),
-  update: (id: string, body: CatalogItemPatch) =>
-    api<CatalogItem>(`/catalog/${id}`, { method: "PATCH", body }),
-  remove: (id: string) => api<void>(`/catalog/${id}`, { method: "DELETE" }),
-};
+export function makeCatalogApi(agentId?: string) {
+  const api = profileApi(agentId);
+  return {
+    list: () => api<CatalogItem[]>("/catalog"),
+    create: (body: CatalogItemIn) => api<CatalogItem>("/catalog", { method: "POST", body }),
+    bulkCreate: (items: CatalogItemIn[]) =>
+      api<CatalogItem[]>("/catalog/bulk", { method: "POST", body: { items } }),
+    update: (id: string, body: CatalogItemPatch) =>
+      api<CatalogItem>(`/catalog/${id}`, { method: "PATCH", body }),
+    remove: (id: string) => api<void>(`/catalog/${id}`, { method: "DELETE" }),
+  };
+}
+
+export const catalogApi = makeCatalogApi();

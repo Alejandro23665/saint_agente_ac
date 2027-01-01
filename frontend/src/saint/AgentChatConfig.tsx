@@ -5,9 +5,11 @@
  * tipo mensajería), conectada directamente a agentApi.get, agentApi.update y AgentSimulator.
  */
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { FormEvent } from "react";
 
-import { agentApi } from "../api/agent";
+import { makeAgentApi } from "../api/agent";
+import { useProfileApi } from "../api/profileScope";
 import type { Agent, AgentTone } from "../api/types";
 import { AgentSimulator } from "../components/AgentSimulator";
 import { Spinner } from "../components/Feedback";
@@ -92,6 +94,7 @@ function SaintAvatar({ size }: { size: "lg" | "sm" }) {
 }
 
 export function AgentChatConfig() {
+  const agentApi = useProfileApi(makeAgentApi);
   const toast = useToast();
   const refreshDashboard = useDashboardRefresh();
 
@@ -114,7 +117,8 @@ export function AgentChatConfig() {
   const [input, setInput] = useState("");
   const [typing, setTyping] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [simOpen, setSimOpen] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const [simOpen, setSimOpen] = useState(params.get("prueba") === "1");
 
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -681,7 +685,7 @@ export function AgentChatConfig() {
         </div>
       </main>
 
-      <AgentSimulator open={simOpen} agentName={agent.name} onClose={() => setSimOpen(false)} />
+      <AgentSimulator open={simOpen} agentName={agent.name} onClose={() => { setSimOpen(false); if (params.has("prueba")) { const next = new URLSearchParams(params); next.delete("prueba"); setParams(next, { replace: true }); } }} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import {
   AudiencePreview,
@@ -17,6 +17,7 @@ import { useRole } from "../auth/session";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ContextSplit, SalesContextPanel } from "../components/SalesContextPanel";
 import { Modal } from "../components/Modal";
 import { useToast } from "../components/Toast";
 import { useDashboard } from "../layout/dashboard";
@@ -59,6 +60,9 @@ export function Campaigns() {
   // Destinatarios y confirmaciones
   const [viewingCamp, setViewingCamp] = useState<WhatsAppCampaign | null>(null);
   const [recipients, setRecipients] = useState<CampaignRecipient[]>([]);
+  const [recipientsLoading, setRecipientsLoading] = useState(false);
+  const [recipientsError, setRecipientsError] = useState(false);
+  const recipientsRequest = useRef(0);
   const [cancellingCamp, setCancellingCamp] = useState<WhatsAppCampaign | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -180,12 +184,18 @@ export function Campaigns() {
   }
 
   async function openRecipients(camp: WhatsAppCampaign) {
+    const request = ++recipientsRequest.current;
     setViewingCamp(camp);
+    setRecipients([]);
+    setRecipientsError(false);
+    setRecipientsLoading(true);
     try {
       const list = await campaignsApi.listRecipients(camp.id);
-      setRecipients(list);
+      if (request === recipientsRequest.current) setRecipients(list);
     } catch {
-      setRecipients([]);
+      if (request === recipientsRequest.current) setRecipientsError(true);
+    } finally {
+      if (request === recipientsRequest.current) setRecipientsLoading(false);
     }
   }
 
@@ -254,6 +264,45 @@ export function Campaigns() {
         </button>
       </div>
 
+      <ContextSplit context={viewingCamp ? (
+        <SalesContextPanel key={viewingCamp.id} icon="team" focusOnOpen
+          title={`Destinatarios · ${viewingCamp.name}`}
+          onClose={() => { recipientsRequest.current++; setViewingCamp(null); }}
+        >
+          {recipientsLoading ? <p role="status">Cargando destinatarios…</p> : recipientsError ? (
+            <Alert kind="error" title="No se pudo cargar la lista">
+              <Button variant="secondary" small onClick={() => void openRecipients(viewingCamp)}>Reintentar</Button>
+            </Alert>
+          ) : recipients.length === 0 ? (
+            <p style={{ color: "var(--muted)" }}>
+              Esta campaña todavía no tiene destinatarios generados (se generan al programar).
+            </p>
+          ) : (
+            <div className="table-wrap"><table className="cp-table">
+              <thead>
+                <tr>
+                  <th>Contacto</th>
+                  <th>Teléfono</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recipients.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.contact_name}</td>
+                    <td>{r.phone_e164}</td>
+                    <td>{RECIPIENT_STATUS_LABELS[r.status]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></div>
+          )}
+        </SalesContextPanel>
+      ) : (
+        <SalesContextPanel title="Canal de envío" icon="phone">
+          <p>{officialWaNumbers.length ? `${officialWaNumbers.length} cuentas oficiales de WhatsApp disponibles.` : "Conecta una cuenta oficial de WhatsApp para programar campañas."}</p>
+        </SalesContextPanel>
+      )}>
       {tab === "campaigns" ? (
         <>
           <div>
@@ -454,6 +503,7 @@ export function Campaigns() {
         </div>
       )}
 
+      </ContextSplit>
       {tplModal && (
         <Modal title="Nueva plantilla de WhatsApp" onClose={() => setTplModal(false)}>
           <form
@@ -640,37 +690,7 @@ export function Campaigns() {
         </Modal>
       )}
 
-      {viewingCamp && (
-        <Modal
-          title={`Destinatarios · ${viewingCamp.name}`}
-          onClose={() => setViewingCamp(null)}
-        >
-          {recipients.length === 0 ? (
-            <p style={{ color: "var(--muted)" }}>
-              Esta campaña todavía no tiene destinatarios generados (se generan al programar).
-            </p>
-          ) : (
-            <table className="cp-table">
-              <thead>
-                <tr>
-                  <th>Contacto</th>
-                  <th>Teléfono</th>
-                  <th>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recipients.map((r) => (
-                  <tr key={r.id}>
-                    <td>{r.contact_name}</td>
-                    <td>{r.phone_e164}</td>
-                    <td>{RECIPIENT_STATUS_LABELS[r.status]}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Modal>
-      )}
+
 
       {cancellingCamp && (
         <ConfirmDialog

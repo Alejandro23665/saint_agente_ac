@@ -20,7 +20,7 @@ const TOUR_STEPS: TourStep[] = [
     icon: "sparkles",
     title: "¡Bienvenido a tu panel de Saint!",
     description:
-      "Te mostramos en menos de 1 minuto cómo está estructurado tu panel para que sepas exactamente para qué sirve cada sección.",
+      "Saint te propone una tarea según la actividad de tu negocio. Puedes abrirla o elegir otra en «Por atender».",
     tip: "Puedes omitir esta guía en cualquier momento si ya conoces el panel.",
   },
   {
@@ -45,7 +45,7 @@ const TOUR_STEPS: TourStep[] = [
     icon: "chat",
     title: "¿Necesitas hacer algo rápido?",
     description:
-      "Escribe lo que buscas en «Pregúntale a Saint» (por ejemplo: conectar canales, cambiar precios o ver tu consumo) y te llevará directo a la pantalla correcta.",
+      "Escribe lo que buscas en «Buscar o preguntar a Saint» (por ejemplo: conectar canales, cambiar precios o ver tu consumo) y te llevará directo a la pantalla correcta.",
   },
   {
     id: "header",

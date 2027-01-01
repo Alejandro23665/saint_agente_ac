@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 
-import { knowledgeApi } from "../api/knowledge";
+import { makeKnowledgeApi } from "../api/knowledge";
+import { useProfileApi } from "../api/profileScope";
 import type { KnowledgeSource, KnowledgeUpload } from "../api/types";
 import { useRole } from "../auth/session";
 import { Alert } from "../components/Alert";
 import { Button } from "../components/Button";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState, Spinner, StatusPill } from "../components/Feedback";
+import { ContextSplit, SalesContextPanel } from "../components/SalesContextPanel";
 import { KnowledgeDetail } from "../components/KnowledgeDetail";
 import { useToast } from "../components/Toast";
 import { UploadKnowledgeModal } from "../components/UploadKnowledgeModal";
@@ -19,17 +21,20 @@ import { errorText, useResource } from "../lib/useResource";
 // En milisegundos. Es un objeto para que las pruebas lo puedan acortar.
 export const knowledgeTiming = { poll: 5000 };
 
-type Dialog = { kind: "upload" } | { kind: "view"; source: KnowledgeSource } | { kind: "delete"; source: KnowledgeSource } | null;
+type Dialog = { kind: "upload" } | { kind: "delete"; source: KnowledgeSource } | null;
 
 export function Knowledge() {
+  const knowledgeApi = useProfileApi(makeKnowledgeApi);
   const { canEdit } = useRole();
   const toast = useToast();
   const refreshDashboard = useDashboardRefresh();
   const list = useResource(knowledgeApi.list);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
   const [retrying, setRetrying] = useState<string | null>(null);
 
   const sources = list.data ?? [];
+  const selectedSource = sources.find((source) => source.id === selectedSourceId);
   const processing = sources.some((s) => s.status === "processing");
 
   // Llega knowledge.changed por /events cuando un documento queda listo o falla.
@@ -88,7 +93,7 @@ export function Knowledge() {
     <main className="page">
       <div className="page-head page-head-row">
         <div>
-          <h1>Contenido</h1>
+          <h1>Conocimiento</h1>
           <p>Los documentos, archivos, enlaces y textos que el agente usa para responder: horarios, productos, precios, políticas.</p>
         </div>
         {canEdit && (
@@ -98,15 +103,6 @@ export function Knowledge() {
         )}
       </div>
 
-      <Alert kind="info" title="El agente ya usa este conocimiento">
-        Cuando contesta, busca aquí los fragmentos que responden a la pregunta y se los pasa a
-        la IA. Los documentos deben estar en "Listo" para que se puedan buscar.
-      </Alert>
-      {!canEdit && !list.loading && (
-        <Alert kind="info" title="Solo lectura">
-          Subir, reintentar y borrar documentos lo hace el dueño o un administrador.
-        </Alert>
-      )}
       {list.error && (
         <Alert kind="error" title="No pudimos cargar el conocimiento">
           {list.error}{" "}
@@ -116,6 +112,11 @@ export function Knowledge() {
         </Alert>
       )}
 
+      <ContextSplit context={selectedSource
+        ? <KnowledgeDetail key={selectedSource.id} source={selectedSource} onClose={() => setSelectedSourceId(null)} />
+        : !list.loading && !list.error && <SalesContextPanel title="Fuentes del agente" icon="book">
+          <p>{sources.length ? `${ready} de ${sources.length} fuentes listas para responder.` : "Agrega archivos, enlaces o texto para que el agente pueda consultar la informaci?n de tu negocio."}</p>
+        </SalesContextPanel>}>
       {list.loading ? (
         <div className="center-box">
           <Spinner label="Cargando el conocimiento" size={28} />
@@ -171,7 +172,7 @@ export function Knowledge() {
                       )}
                     </div>
                     <div className="doc-actions">
-                      <Button variant="secondary" small onClick={() => setDialog({ kind: "view", source })} aria-label={`Ver los fragmentos de ${source.title}`}>
+                      <Button variant="secondary" small onClick={() => setSelectedSourceId(source.id)} aria-label={`Ver los fragmentos de ${source.title}`}>
                         Ver fragmentos
                       </Button>
                       {canEdit && canRetry(source) && (
@@ -200,6 +201,8 @@ export function Knowledge() {
         )
       )}
 
+      </ContextSplit>
+
       {dialog?.kind === "upload" && (
         <UploadKnowledgeModal
           onUpload={upload}
@@ -208,7 +211,6 @@ export function Knowledge() {
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog?.kind === "view" && <KnowledgeDetail source={dialog.source} onClose={() => setDialog(null)} />}
       {dialog?.kind === "delete" && (
         <ConfirmDialog
           title="Borrar el documento"

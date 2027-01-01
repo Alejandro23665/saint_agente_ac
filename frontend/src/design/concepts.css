@@ -1,0 +1,218 @@
+*{box-sizing:border-box}
+body,h1,h2,p{margin:0}
+body{font:15px/1.5 "Segoe UI",system-ui,sans-serif;background:#dce3ed;color:#172742}
+button{display:inline-flex;align-items:center;justify-content:center;gap:9px;color:inherit;font:inherit;cursor:pointer;border:0;background:none;padding:0}
+button:focus-visible{outline:3px solid #db7b09;outline-offset:2px}
+button:hover{filter:brightness(.94)}
+button:active{transform:translateY(1px)}
+svg{flex-shrink:0}
+.lab{height:100dvh;display:flex;flex-direction:column}
+.switcher,.switcher>div,.between,.shop,.clear,.context,.morning b{display:flex;align-items:center}
+.switcher{padding:9px 3%;gap:14px;background:#0f1d35;color:#e7edff;min-height:62px;justify-content:center}
+.caption{margin-right:auto;font-weight:650}
+.caption span{color:#8d9aba;margin:0 6px}
+.switcher>div{gap:3px}
+.switcher .devices{margin-left:auto}
+.switcher button{font-size:13px;border-radius:9px;min-height:40px;min-width:40px;font-weight:600;padding:0 14px}
+.switcher button:not([aria-pressed=true]):hover{background:#243856}
+.switcher [aria-pressed=true]{background:white;color:#152849}
+.viewport{width:100%;margin:auto;flex:1;min-height:0;overflow:auto;container-type:inline-size;scrollbar-width:thin;background:white}
+.mobile{max-width:390px;max-height:844px;border-radius:25px;box-shadow:0 18px 52px #0b223d30;margin:14px auto}
+.app{--ink:#172742;--soft:#f5f7fb;--accent:#1959ca;--line:#e3e8ef;--secondary:#55647c;--radius:14px;display:grid;grid-template-columns:214px minmax(0,1fr);min-height:100%;color:var(--ink);background:#fff;position:relative}
+nav{display:flex;flex-direction:column;gap:5px;padding:33px 14px;background:var(--soft);border-right:1px solid var(--line)}
+nav img{width:86px;margin:0 14px 25px}
+.shop{gap:9px;padding:12px;font-size:14px;font-weight:650;margin-bottom:18px}
+nav button{justify-content:flex-start;border-radius:10px;min-height:45px;padding:0 12px;font-weight:550;font-size:14px;color:var(--secondary)}
+nav small{margin-left:auto;font-variant-numeric:tabular-nums}
+nav button:hover,nav [aria-current]{background:#e4edff;color:var(--accent)}
+.avatar{display:grid;place-items:center;background:#ffdfb3;color:#743909;border-radius:50%;width:36px;height:36px;font-size:13px;font-weight:700;margin:26px 12px 0}
+main{width:100%;max-width:1310px;margin:0 auto;padding:28px clamp(24px,4cqw,70px) 60px;min-width:0}
+.between{justify-content:space-between;gap:10px}
+.context{font-size:13px;color:var(--secondary);margin-bottom:28px}
+.context span:first-child{font-weight:700;color:var(--ink)}
+.context span:last-child:before{content:"";display:inline-block;width:7px;height:7px;border-radius:100%;background:#d18d16;margin:0 7px 1px}
+h1,h2,.total,b{letter-spacing:-.03em}
+h1{font-size:clamp(31px,3.2cqw,46px);line-height:1.13;font-weight:650;letter-spacing:-.05em}
+h2{font-size:18px;line-height:1.25;font-weight:650}
+h2 small{font-size:13px;color:var(--secondary);margin-left:5px}
+.sub{margin-top:10px;color:var(--secondary);font-size:16px}
+.tiles,.kpis,.columns{display:grid;gap:18px;margin-top:26px}
+.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tiles button,.box,.kpis>*{border:1px solid var(--line);border-radius:var(--radius);background:white}
+.tiles button{justify-content:flex-start;font-size:14px;text-align:left;padding:20px;gap:14px}
+.tiles button:hover,.kpis button:hover{border-color:var(--accent);filter:none}
+.tiles button>svg{margin-left:auto;color:var(--secondary)}
+.tiles b{font-size:26px;display:block;line-height:1.1}
+.badge{width:38px;height:38px;flex-shrink:0;border-radius:12px;display:grid;place-items:center}
+.k1{background:#e7f0ff;color:#164cbd}
+.k2{background:#fff1d7;color:#91470a}
+.k3{background:#eeeaff;color:#5b41b1}
+.columns{grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr);align-items:start}
+.box{padding:22px;min-width:0}
+.queue{padding-bottom:6px}
+h1+.queue{margin-top:28px}
+.queue>.between{margin-bottom:12px}
+.row{display:flex;width:100%;text-align:left;padding:15px 0;border-top:1px solid var(--line);gap:13px}
+.row:hover{background:var(--soft);filter:none}
+.customer{min-width:0;flex:1}
+.customer small,.customer b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.customer b{font-size:15px;font-weight:620}
+.customer small,.when,.days,.balance span,.hint,dialog small{font-size:13px;color:var(--secondary)}
+.when{font-variant-numeric:tabular-nums}
+.clear{gap:8px;margin:25px 0;color:#087455}
+aside{display:grid;gap:18px;min-width:0}
+.total{font-size:30px;font-weight:680;margin:17px 0 8px}
+.total small{font-size:14px;font-weight:450;letter-spacing:0;color:var(--secondary)}
+.plot{width:100%;display:block;color:var(--accent)}
+.days{font-size:12px;gap:4px}
+.metric{font-size:13px;color:var(--accent);font-weight:650;min-height:36px}
+.metric:hover{text-decoration:underline}
+.balance progress{display:block;width:100%;height:10px;border:none;border-radius:9px;overflow:hidden;accent-color:var(--accent);margin:22px 0 8px}
+progress::-webkit-progress-bar{background:#ffe4b2}
+progress::-webkit-progress-value{background:var(--accent);border-radius:8px}
+.balance .metric{margin-top:12px}
+.a .tiles{gap:0;border-block:1px solid var(--line)}
+.a .tiles button{border:0;border-radius:0}
+.a .tiles button+button{border-left:1px solid var(--line)}
+.a .queue{border:0;padding:10px 0}
+.a .badge{border-radius:50%}
+.b{--ink:#16235d;--soft:#f0f4ff;--radius:22px;--accent:#2d43b4;background:#f6f8ff;display:block}
+.b nav{background:white;flex-direction:row;align-items:center;padding:14px 5%;border:0;border-bottom:1px solid var(--line);gap:12px}
+.b nav img{margin:0 auto 0 0}
+.b .shop,.b nav small{display:none}
+.b .avatar{margin:0 0 0 auto}
+.b main{padding-top:20px}
+.b .context{margin-bottom:14px}
+.morning{position:relative;isolation:isolate;border-radius:28px;overflow:hidden;background:linear-gradient(110deg,#ebedff,#d2e6ff 64%,#a3ceff)}
+.morning>div{width:63%;padding:clamp(24px,3.2cqw,50px)}
+.morning b{gap:7px;color:#293dab;margin-bottom:14px}
+.morning p{margin:14px 0 21px;font-size:17px;max-width:41ch}
+.horizon{position:absolute;right:0;bottom:0;width:43%;height:100%;z-index:-1}
+.primary{padding:12px 20px;min-height:46px;background:var(--accent);color:white;font-weight:600;border-radius:13px}
+.b .tiles{margin-top:18px}
+.b .tiles button{padding:18px}
+.b .tiles b{display:inline;font-size:18px;margin-right:3px}
+.b .box,.b .tiles button{box-shadow:0 6px 22px #1b3ba005}
+.c{--soft:#eef5f3;--ink:#102e32;--accent:#006755;--radius:11px;--line:#dbe5e3;background:#f2f6f5}
+.c nav{background:#102f34;color:#f8ffff}
+.c nav img{filter:brightness(0) invert(1)}
+.c nav button{color:#d1e6e2}
+.c nav button:hover,.c nav [aria-current]{background:#245052;color:white}
+.kpis{grid-template-columns:repeat(4,1fr);gap:12px}
+.kpis>*{text-align:left;padding:20px;display:block;font-size:14px}
+.kpis strong{display:block;font-size:32px;letter-spacing:-.04em;margin-top:6px;font-variant-numeric:tabular-nums}
+.kpis>div:first-child{background:#075e53;color:white}
+.kpis button strong{color:#a55909}
+.c .columns{grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr)}
+.c aside{order:-1}
+.c .badge{border-radius:6px}
+dialog{border:none;border-radius:20px;padding:26px;width:min(420px,90vw);color:var(--ink)}
+.mobile dialog{max-width:355px}
+dialog::backdrop{background:#05153075;backdrop-filter:blur(3px)}
+dialog h2{font-size:24px;margin:14px 0 6px}
+dialog .between button{width:40px;height:40px}
+.draft{background:var(--soft);padding:16px;border-radius:13px;margin:18px 0}
+.draft b{display:block;margin-bottom:8px}
+dialog .primary{width:100%;margin-top:16px}
+.notice:not(:empty){position:sticky;bottom:12px;margin:0 auto;width:fit-content;border-radius:14px;background:#142a41;color:white;padding:10px 18px;font-size:14px;pointer-events:none}
+@container(max-width:1050px){
+  .app:not(.b){grid-template-columns:175px minmax(0,1fr)}
+  nav{padding-inline:8px}
+  nav button{font-size:13px;padding-inline:8px}
+  .tiles button,.b .tiles button,.kpis>*{padding:14px;gap:9px}
+  .tiles button>svg{display:none}
+  .box{padding:16px}
+  .columns,.c .columns{grid-template-columns:minmax(0,1.3fr) minmax(250px,1fr)}
+  .c .columns{grid-template-columns:1fr 1fr}
+}
+@container(max-width:900px){
+  .columns,.c .columns{grid-template-columns:minmax(0,1fr)}
+  aside{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tiles{gap:8px}
+  .tiles button,.b .tiles button{flex-direction:column;align-items:start}
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .b nav{gap:2px;padding-inline:3%}
+  .b nav button{gap:5px}
+}
+@container(max-width:740px){
+  .app,.app:not(.b){display:flex;flex-direction:column-reverse;justify-content:flex-end}
+  main,.b main{padding:18px 16px 22px;flex:1}
+  nav,.b nav{position:sticky;bottom:0;z-index:3;background:white;padding:7px 3px calc(7px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:0;border-top:1px solid var(--line)}
+  nav img,.avatar,.shop,nav small{display:none}
+  nav button,.b nav button{padding:6px 0;flex-direction:column;font-size:11px;gap:4px}
+  .context{margin-bottom:20px}
+  .context span:first-child{display:flex;gap:8px;align-items:center}
+  .context span:first-child:before{content:"";width:50px;height:24px;background:url(/logo-saint.png) center/contain no-repeat}
+  .context span:last-child{font-size:11px}
+  .morning>div{width:100%;padding:22px 18px 70px}
+  .morning h1{font-size:28px}
+  .morning p,.sub{font-size:15px}
+  .horizon{width:160px;height:98px}
+  .tiles,.columns{margin-top:16px}
+  .tiles button,.b .tiles button{padding:11px 8px;font-size:12px;overflow-wrap:anywhere;justify-content:flex-start;border-radius:13px}
+  .tiles button,.b .tiles button{padding-inline:6px;font-size:clamp(10px,3cqw,12px)}
+  .tiles .badge{width:31px;height:31px;border-radius:9px}
+  .tiles b,.b .tiles b{display:block;font-size:22px;margin-bottom:4px}
+  .columns aside{grid-template-columns:1fr}
+  .row{gap:9px}
+  .row>svg{display:none}
+  .customer small{font-size:12px}
+  .notice:not(:empty){bottom:80px}
+}
+@media(max-width:820px){
+  .caption{display:none}
+  .switcher{padding:6px;gap:3px}
+  .switcher button{padding:0 9px}
+}
+@media(max-width:600px){
+  .devices,.switcher .devices{display:none}
+  .switcher button{padding:0 6px;font-size:11px;gap:4px}
+  .mobile{margin:auto;border-radius:0;max-width:none;max-height:none}
+}
+@media(max-width:374px){.switcher button span{display:none}}
+
+
+/* A+B conserva la estructura de A y concentra la ayuda de Saint en la cabecera. */
+.ab{--accent:#104ec2;--soft:#f6f8fd;--radius:17px}
+.ab main{padding-top:22px}
+.ab .context{margin-bottom:18px}
+.ab .morning{border:1px solid #dee8fb;border-radius:20px;background:linear-gradient(108deg,#f7faff 15%,#eaf2ff 65%,#d1e4ff)}
+.ab .morning>div{width:72%;padding:26px 30px}
+.ab .morning b{margin-bottom:10px;color:var(--accent);font-size:14px}
+.ab .morning h1{font-size:clamp(29px,2.7cqw,38px)}
+.ab .morning p{max-width:50ch;font-size:15px;color:#435778;margin:8px 0 0}
+.ab .morning .next-task{margin:18px 0 10px;line-height:1.4;color:var(--ink);font-weight:600}
+.ab .primary{background:#104ec2;border-radius:10px;font-size:14px;min-height:44px}
+.ab .horizon{width:34%;height:auto}
+.ab .tiles{margin-top:20px;padding-block:10px}
+.ab .tiles button{padding:9px 16px}
+.ab .tiles button:hover{background:var(--soft);filter:none}
+.ab .tiles b{font-variant-numeric:tabular-nums;font-size:23px}
+.ab .columns{gap:clamp(20px,3cqw,42px);margin-top:20px}
+.ab .queue{min-width:0}
+.ab .row{min-height:74px}
+.ab .trend{background:#f8faff}
+.ab .customer b{font-weight:650}
+@container(min-width:741px){
+  .ab nav{align-self:start;position:sticky;top:0;height:100dvh;max-height:calc(100dvh - 62px);overflow:auto}
+  .ab .avatar{margin-top:auto;flex-shrink:0}
+}
+@container(max-width:950px){
+  .ab .morning>div{padding:22px;width:73%}
+  .ab .horizon{width:31%}
+  .ab .tiles button{padding:8px}
+}
+@container(max-width:740px){
+  .ab .morning>div{width:100%;padding:19px}
+  .ab .morning h1{font-size:clamp(23px,6.7cqw,30px)}
+  .ab .morning p{font-size:14px}
+  .ab .morning .next-task{margin:13px 0 10px}
+  .ab .horizon{width:32%;max-width:128px}
+  .ab .morning .primary{max-width:68%;padding:10px 12px}
+  .ab .tiles{margin-top:16px;padding-block:4px}
+  .ab .tiles button{align-items:center;text-align:center;padding-inline:3px;gap:4px}
+  .ab .tiles b{font-size:20px}
+  .ab .columns{margin-top:12px}
+}
+@media(max-width:960px){.caption{display:none}}
+@media(max-width:760px){.switcher button span{display:none}.switcher button{min-width:43px}}

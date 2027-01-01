@@ -382,6 +382,7 @@ export interface Message {
 export type AgentTone = "profesional" | "amigable" | "formal" | "directo" | "entusiasta";
 
 export interface Agent {
+  id?: string;
   name: string;
   instructions: string;
   tone?: AgentTone;
@@ -390,6 +391,7 @@ export interface Agent {
   handoff_instructions?: string;
   model: string;
   version: number;
+  is_active?: boolean;
   updated_at: string;
   can_edit: boolean;
 }

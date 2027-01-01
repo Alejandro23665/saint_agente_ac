@@ -1,4 +1,5 @@
-﻿import { useAuth } from "../auth/session";
+import { ReplyDrafts } from "../components/ReplyDrafts";
+import { useAuth } from "../auth/session";
 import { Workspace } from "../simple/Workspace";
 import { SimpleLayout } from "../simple/SimpleLayout";
 import { DashboardProvider } from "./dashboard";
@@ -8,7 +9,11 @@ export function AppLayout() {
   if (!session?.active_tenant) return null;
   return (
     <DashboardProvider key={session.user.id + ":" + session.active_tenant.id} tenantId={session.active_tenant.id}>
-      <Workspace><SimpleLayout /></Workspace>
+      <Workspace>
+        <ReplyDrafts>
+          <SimpleLayout />
+        </ReplyDrafts>
+      </Workspace>
     </DashboardProvider>
   );
 }

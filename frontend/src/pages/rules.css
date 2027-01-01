@@ -1,5 +1,5 @@
 .rules-page { display: flex; flex-direction: column; gap: 16px; }
-.rules-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.rules-head { display: flex; flex-direction: row; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .rules-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
 .rules-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; flex-wrap: wrap; }
 .rules-item-main { display: flex; flex-direction: column; gap: 4px; min-width: 240px; flex: 1; }

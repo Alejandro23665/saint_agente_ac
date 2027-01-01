@@ -1,3 +1,4 @@
+import { startActivation } from "../landing/conversion";
 /**
  * La sesión del panel: quién entró, sus negocios y cuál está elegido.
  *
@@ -137,7 +138,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const createBusiness = useCallback(
     async (body: BusinessIn) => {
-      enter(await registrationApi.createBusiness(body));
+      const next = await registrationApi.createBusiness(body);
+      if (next.active_tenant) startActivation(next.active_tenant.id);
+      enter(next);
     },
     [enter],
   );

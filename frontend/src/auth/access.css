@@ -16,7 +16,17 @@
   border-radius: 26px;
   box-shadow: 0 24px 68px -25px #163b7433, 0 4px 14px #15357506;
 }
-.access .login-body { max-width: none; gap: 22px; padding: 0; }
+.access .login-body { max-width: none; gap: 20px; padding: 0; }
+.access-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #50627b;
+}
+.access-back:hover { color: var(--intense); text-decoration: none; }
 .access .login-body h1 {
   font-size: clamp(1.5rem, 4vw, 1.9rem);
   letter-spacing: -.045em;

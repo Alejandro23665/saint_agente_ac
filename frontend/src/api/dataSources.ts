@@ -1,5 +1,5 @@
 // Fuentes de datos externas (Google Sheets y API REST): /data-sources.
-import { api } from "./client";
+import { profileApi } from "./profileScope";
 
 export type DataSourceEngine =
   | "google_sheets"
@@ -40,12 +40,17 @@ export interface SyncResult {
   last_checked_at: string | null;
 }
 
-export const dataSourcesApi = {
-  list: () => api<ExternalDataSource[]>("/data-sources"),
-  create: (body: ExternalDataSourceIn) =>
-    api<ExternalDataSource>("/data-sources", { method: "POST", body }),
-  sync: (id: string) =>
-    api<SyncResult>(`/data-sources/${id}/sync`, { method: "POST" }),
-  remove: (id: string) =>
-    api<void>(`/data-sources/${id}`, { method: "DELETE" }),
-};
+export function makeDataSourcesApi(agentId?: string) {
+  const api = profileApi(agentId);
+  return {
+    list: () => api<ExternalDataSource[]>("/data-sources"),
+    create: (body: ExternalDataSourceIn) =>
+      api<ExternalDataSource>("/data-sources", { method: "POST", body }),
+    sync: (id: string) =>
+      api<SyncResult>(`/data-sources/${id}/sync`, { method: "POST" }),
+    remove: (id: string) =>
+      api<void>(`/data-sources/${id}`, { method: "DELETE" }),
+  };
+}
+
+export const dataSourcesApi = makeDataSourcesApi();

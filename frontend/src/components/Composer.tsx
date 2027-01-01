@@ -1,10 +1,14 @@
-import { useState } from "react";
+import { useRef } from "react";
+import { Sparkles } from "lucide-react";
+import { useReplyDraft } from "./ReplyDrafts";
 import type { KeyboardEvent } from "react";
 
 import { LIMITS } from "../api/types";
 import { Button } from "./Button";
 
 interface Props {
+  id: string;
+  prepare?: () => void;
   suggestion?: string;
   clearSuggestion?: () => void;
   // true: el agente IA está atendiendo; contestar lo aparta.
@@ -16,23 +20,23 @@ interface Props {
  * Caja para contestar. Enter envía y Shift+Enter hace un salto de línea. Si el envío falla,
  * el texto se queda para poder reintentar.
  */
-export function Composer({ botActive, onSend, suggestion, clearSuggestion }: Props) {
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
+export function Composer({ id, prepare, botActive, onSend, suggestion, clearSuggestion }: Props) {
+  const { draft: { text, sending: busy }, save } = useReplyDraft(id);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const setText = (text: string) => save({text, sending: false});
   const clean = text.trim();
   const over = text.length > LIMITS.reply;
   const canSend = clean.length > 0 && !over && !busy;
 
   async function send() {
     if (!canSend) return;
-    setBusy(true);
+    save({ text, sending: true });
     try {
       await onSend(clean);
       setText("");
     } catch {
       // Quien llama ya avisó el error; el texto se queda.
-    } finally {
-      setBusy(false);
+      setText(text);
     }
   }
 
@@ -52,13 +56,15 @@ export function Composer({ botActive, onSend, suggestion, clearSuggestion }: Pro
       }}
     >
       {suggestion && (
-        <div className="draft-preview">
+        <div className="draft-preview" aria-live="polite">
           <strong>Borrador IA</strong>
           <p>{suggestion}</p>
           <Button
             small
+            disabled={busy}
             onClick={() => {
-              setText((old) => (old ? old + "\n" + suggestion : suggestion));
+              setText(text ? text + "\n" + suggestion : suggestion);
+              input.current?.focus();
               clearSuggestion?.();
             }}
           >
@@ -69,11 +75,17 @@ export function Composer({ botActive, onSend, suggestion, clearSuggestion }: Pro
           </Button>
         </div>
       )}
-      {botActive && (
-        <p className="composer-note">Al contestar tú, el agente IA deja de responder en esta conversación.</p>
-      )}
+      <div className="reply-tools">
+        {prepare && !suggestion && <button className="reply-assist" type="button" onClick={prepare} disabled={busy}><Sparkles size={16}/>Borrador con IA</button>}
+        {botActive && (
+          <p className="composer-note">Al contestar tú, el agente IA deja de responder en esta conversación.</p>
+        )}
+      </div>
       <div className="composer-row">
         <textarea
+          ref={input}
+          readOnly={busy}
+          aria-invalid={over || undefined}
           className="input textarea composer-input"
           aria-label="Escribe tu respuesta"
           placeholder="Escribe tu respuesta…"
@@ -87,7 +99,7 @@ export function Composer({ botActive, onSend, suggestion, clearSuggestion }: Pro
         </Button>
       </div>
       <div className="composer-foot">
-        <span>Enter envía · Shift + Enter, salto de línea</span>
+        <span>{text ? "Borrador en esta sesión" : "Enter envía · Shift + Enter, salto de línea"}</span>
         {text.length > LIMITS.reply - 500 && (
           <span className={over ? "field-count field-count-over" : "field-count"}>
             {text.length.toLocaleString("es")} / {LIMITS.reply.toLocaleString("es")}

@@ -749,11 +749,11 @@
 }
 
 @media (max-width: 700px) {
-  /* Reservar la altura real de los cinco accesos, incluida el área segura. */
+  /* Reservar la altura real de los cuatro accesos, incluida el área segura. */
   .simple-shell[data-workspace="inbox"] .simple-bottom-nav {
     position: static;
     flex: none;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .simple-header-inner {
@@ -829,7 +829,7 @@
   }
 
   .simple-bottom-nav a.active {
-    color: var(--electric);
+    color: var(--intense);
   }
 }
 

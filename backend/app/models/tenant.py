@@ -1,9 +1,10 @@
 """Tabla tenants: cada negocio cliente de Saint."""
 
+import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import CHAR, DateTime, Integer, Text
+from sqlalchemy import CHAR, DateTime, ForeignKey, Integer, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -21,6 +22,9 @@ class Tenant(UUIDPrimaryKey, Timestamps, SoftDelete, Base):
     country_code: Mapped[str] = mapped_column(CHAR(2))  # ISO 3166-1, ej. "VE"
     timezone: Mapped[str] = mapped_column(Text, server_default="America/Caracas")
     intent_categories: Mapped[dict[str, str] | None] = mapped_column(JSONB)
+    active_agent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agents.id", ondelete="SET NULL"), nullable=True
+    )
     billing_mode: Mapped[BillingMode] = mapped_column(
         pg_enum(BillingMode, "billing_mode"), server_default=BillingMode.USAGE.value
     )

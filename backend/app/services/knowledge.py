@@ -152,6 +152,7 @@ async def prepare_text(
     source_type: KnowledgeSourceType = KnowledgeSourceType.TEXT,
     file_url: str | None = None,
     created_by: uuid.UUID | None = None,
+    agent_id: uuid.UUID | None = None,
     max_chars: int = MAX_TEXT_CHARS,
     factory: async_sessionmaker[AsyncSession] = SessionFactory,
 ) -> Prepared:
@@ -171,21 +172,28 @@ async def prepare_text(
     chunks = split_into_chunks(text)
 
     async with tenant_session(tenant_id, factory=factory) as session:
+        if agent_id is None:
+            from app.services.agents import ensure_active_agent
+
+            agent_id = (await ensure_active_agent(session, tenant_id)).id
         # Crear el documento, o reutilizar el que tiene exactamente el mismo texto.
         await session.execute(
             insert(KnowledgeSource)
             .values(
                 tenant_id=tenant_id,
+                agent_id=agent_id,
                 title=title,
                 source_type=source_type,
                 file_url=file_url,
                 checksum=digest,
                 created_by=created_by,
             )
-            .on_conflict_do_nothing(index_elements=["tenant_id", "checksum"])
+            .on_conflict_do_nothing(index_elements=["agent_id", "checksum"])
         )
         source = await session.scalar(
-            select(KnowledgeSource).where(KnowledgeSource.checksum == digest).with_for_update()
+            select(KnowledgeSource)
+            .where(KnowledgeSource.agent_id == agent_id, KnowledgeSource.checksum == digest)
+            .with_for_update()
         )
         if source.status == ProcessingStatus.READY:
             return Prepared(source.id, source.status, source.chunk_count, already_loaded=True)
@@ -270,7 +278,12 @@ async def embed_source(
         # Las versiones viejas con el mismo título se van (y sus fragmentos, por CASCADE).
         old = await session.execute(
             delete(KnowledgeSource)
-            .where(KnowledgeSource.title == source.title, KnowledgeSource.id != source_id)
+            .where(
+                KnowledgeSource.tenant_id == tenant_id,
+                KnowledgeSource.agent_id == source.agent_id,
+                KnowledgeSource.title == source.title,
+                KnowledgeSource.id != source_id,
+            )
             .returning(KnowledgeSource.id)
         )
         replaced = len(old.all())
@@ -333,11 +346,16 @@ def _or_tsquery(query_text: str):
     return func.websearch_to_tsquery("spanish", expr)
 
 
-async def has_chunks(session: AsyncSession) -> bool:
+async def has_chunks(session: AsyncSession, agent_id: uuid.UUID | None = None) -> bool:
     """¿El negocio tiene algún fragmento con embedding (listo para buscar)?"""
-    found = await session.scalar(
-        select(KnowledgeChunk.id).where(KnowledgeChunk.embedding.is_not(None)).limit(1)
-    )
+    query = select(KnowledgeChunk.id).where(KnowledgeChunk.embedding.is_not(None))
+    if agent_id is not None:
+        query = query.where(
+            KnowledgeChunk.source_id.in_(
+                select(KnowledgeSource.id).where(KnowledgeSource.agent_id == agent_id)
+            )
+        )
+    found = await session.scalar(query.limit(1))
     return found is not None
 
 
@@ -346,6 +364,7 @@ async def search_chunks(
     query_text: str,
     query_embedding: list[float] | None,
     *,
+    agent_id: uuid.UUID | None = None,
     limit: int = SEARCH_LIMIT,
     candidates: int = SEARCH_CANDIDATES,
 ) -> list[KnowledgeChunk]:
@@ -357,6 +376,13 @@ async def search_chunks(
     """
     scores: dict[uuid.UUID, float] = {}
     found: dict[uuid.UUID, KnowledgeChunk] = {}
+    query_filter = []
+    if agent_id is not None:
+        query_filter.append(
+            KnowledgeChunk.source_id.in_(
+                select(KnowledgeSource.id).where(KnowledgeSource.agent_id == agent_id)
+            )
+        )
 
     def add(rows: list[KnowledgeChunk]) -> None:
         for rank, chunk in enumerate(rows, start=1):
@@ -371,7 +397,7 @@ async def search_chunks(
             list(
                 await session.scalars(
                     select(KnowledgeChunk)
-                    .where(KnowledgeChunk.embedding.is_not(None))
+                    .where(KnowledgeChunk.embedding.is_not(None), *query_filter)
                     .order_by(KnowledgeChunk.embedding.cosine_distance(query_embedding))
                     .limit(candidates)
                 )
@@ -388,6 +414,7 @@ async def search_chunks(
                     .where(
                         KnowledgeChunk.embedding.is_not(None),
                         KnowledgeChunk.tsv.op("@@")(tsquery),
+                        *query_filter,
                     )
                     .order_by(func.ts_rank(KnowledgeChunk.tsv, tsquery).desc())
                     .limit(candidates)
@@ -423,6 +450,7 @@ async def retrieve(
     query_text: str,
     *,
     embedder: Embedder | None,
+    agent_id: uuid.UUID | None = None,
     limit: int = SEARCH_LIMIT,
     factory: async_sessionmaker[AsyncSession] = SessionFactory,
 ) -> list[KnowledgeChunk]:
@@ -432,7 +460,11 @@ async def retrieve(
     pregunta falla, devuelve una lista vacía y el bot contesta igual (sin inventar).
     """
     async with tenant_session(tenant_id, factory=factory) as session:
-        if not await has_chunks(session):
+        if agent_id is None:
+            from app.services.agents import ensure_active_agent
+
+            agent_id = (await ensure_active_agent(session, tenant_id)).id
+        if not await has_chunks(session, agent_id):
             return []
 
     # El embedding se pide sin la base abierta (es una llamada de red a OpenRouter).
@@ -441,7 +473,7 @@ async def retrieve(
         embedding = await embed_query(query_text, embedder)
 
     async with tenant_session(tenant_id, factory=factory) as session:
-        return await search_chunks(session, query_text, embedding, limit=limit)
+        return await search_chunks(session, query_text, embedding, agent_id=agent_id, limit=limit)
 
 
 async def list_sources(session: AsyncSession) -> list[KnowledgeSource]:
